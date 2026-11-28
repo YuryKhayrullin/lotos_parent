@@ -53,5 +53,19 @@ export function configuration(values: Record<string, string | undefined> = proce
   if (local && !loopback(crm) && config.LOCAL_CRM_API !== '1')
     throw new ConfigurationError('Remote CRM API requires explicit LOCAL_CRM_API=1')
   if (!local && config.LOCAL_CRM_API === '1') throw new ConfigurationError('LOCAL_CRM_API is local/test only')
+  if (config.APP_ENV === 'production' && config.VERCEL === '1') {
+    const stagingOrigins = [
+      'https://lotos-parent-inky.vercel.app',
+      'https://lotos-crm-staging.vercel.app',
+      'https://lotos-crm-staging-yurykhayrullins-projects.vercel.app',
+    ]
+    if (
+      values.VERCEL_ENV !== 'production' ||
+      !/^prj_[a-z0-9]+$/i.test(values.LOTOS_VERCEL_PROJECT_ID || '') ||
+      values.VERCEL_PROJECT_ID !== values.LOTOS_VERCEL_PROJECT_ID ||
+      [app, crm].some((url) => stagingOrigins.includes(url.origin) || url.hostname.endsWith('.example'))
+    )
+      throw new ConfigurationError('Dedicated production project and origins required')
+  }
   return config
 }
