@@ -207,10 +207,11 @@ const checkoutCatalog = z.object({
 export type CheckoutOrder = z.infer<typeof checkoutOrder>
 export type CheckoutCatalog = z.infer<typeof checkoutCatalog>
 
-export function parseApiResponse(path: string, value: unknown): unknown {
+export function parseApiResponse(path: string, value: unknown, method = 'GET'): unknown {
   const pathname = new URL(path, 'http://parent.internal').pathname
   if (/^\/api\/parent\/children\/[^/]+\/checkout$/.test(pathname)) {
-    return z.union([checkoutCatalog, z.object({ order: checkoutOrder })]).parse(value)
+    const schema = method.toUpperCase() === 'POST' ? z.object({ order: checkoutOrder }) : checkoutCatalog
+    return schema.parse(value)
   }
   if (
     ['/api/parent/booking/hold', '/api/parent/booking/status', '/api/parent/booking/resend-code'].includes(

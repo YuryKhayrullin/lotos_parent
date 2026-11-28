@@ -27,7 +27,7 @@ export async function requestJson<T>(url: string, options: RequestInit = {}): Pr
     throw error
   }
   try {
-    return parseApiResponse(url, data) as T
+    return parseApiResponse(url, data, options.method) as T
   } catch {
     throw new Error('Сервис клуба вернул некорректные данные. Обновите страницу или повторите попытку.')
   }
