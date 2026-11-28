@@ -147,8 +147,71 @@ const parentAttendanceResponse: z.ZodType<ParentAttendance> = z.object({
     .max(100),
 })
 const identityResponse = z.object({ user: z.object({ id, name: z.string() }) })
+const checkoutOrder = z.object({
+  id: z.uuid(),
+  title: z.string(),
+  amountMinor: z.string().regex(/^\d{1,13}$/),
+  status: z.enum(['pending', 'review', 'succeeded', 'canceled']),
+  test: z.boolean(),
+  createdAt: instant,
+  needsReview: z.boolean().optional(),
+  confirmationUrl: z
+    .url()
+    .refine((value) => {
+      const url = new URL(value)
+      if (
+        process.env.NODE_ENV === 'development' &&
+        url.protocol === 'http:' &&
+        ['localhost', '127.0.0.1'].includes(url.hostname) &&
+        url.port &&
+        !url.username &&
+        !url.password &&
+        url.pathname === '/api/payments/yookassa/demo'
+      )
+        return true
+      return (
+        url.protocol === 'https:' &&
+        !url.username &&
+        !url.password &&
+        !url.port &&
+        ['yoomoney.ru', 'yookassa.ru'].some(
+          (domain) => url.hostname === domain || url.hostname.endsWith('.' + domain),
+        )
+      )
+    })
+    .nullable(),
+})
+const checkoutTariff = z.object({
+  id,
+  title: z.string(),
+  amountMinor: z.string().regex(/^\d{1,13}$/),
+  lessons: z.number().int().positive(),
+  validityDays: z.number().int().positive(),
+  revision: instant,
+})
+const checkoutOffer = checkoutTariff.extend({
+  category: z.enum(['swimming', 'synchronized_swimming']),
+  lessonsPerWeek: z.number().int().positive(),
+  canPurchase: z.boolean(),
+})
+export type CheckoutOffer = z.infer<typeof checkoutOffer>
+const checkoutCatalog = z.object({
+  branchName: z.string().nullable().optional(),
+  offers: z.array(checkoutOffer).optional(),
+  demo: z.boolean().optional(),
+  blocked: z.boolean(),
+  test: z.boolean(),
+  order: checkoutOrder.nullable(),
+  tariffs: z.array(checkoutTariff),
+})
+export type CheckoutOrder = z.infer<typeof checkoutOrder>
+export type CheckoutCatalog = z.infer<typeof checkoutCatalog>
+
 export function parseApiResponse(path: string, value: unknown): unknown {
   const pathname = new URL(path, 'http://parent.internal').pathname
+  if (/^\/api\/parent\/children\/[^/]+\/checkout$/.test(pathname)) {
+    return z.union([checkoutCatalog, z.object({ order: checkoutOrder })]).parse(value)
+  }
   if (
     ['/api/parent/booking/hold', '/api/parent/booking/status', '/api/parent/booking/resend-code'].includes(
       pathname,

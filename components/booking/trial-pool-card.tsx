@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react'
 import Image from 'next/image'
 import { ChevronLeft, ChevronRight, MapPin, Navigation, Phone, TrainFront, Waves, X } from 'lucide-react'
 import { TrialConsultationForm } from './trial-consultation-form'
+import { SwimmingDirectionButton } from '@/components/ui/swimming-direction-button'
 import { bookingMapUrl } from '@/lib/booking-contracts'
 import { ageLabel, priceLabel } from '@/lib/booking-v2'
 import { legalOperator } from '@/lib/legal/operator'
@@ -234,29 +235,24 @@ export function TrialPoolDialog({
         {branch.offers.length > 0 && (
           <div className="divide-y divide-[var(--trial-border)] overflow-hidden rounded-[1.125rem] bg-white">
             {branch.offers.map((offer) => (
-              <button
+              <SwimmingDirectionButton
                 key={offer.category}
-                type="button"
+                title={offer.title}
                 onClick={(event) => {
                   lastChoice.current = event.currentTarget
                   setSelectedOffer(offer)
                 }}
-                className="flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left hover:bg-[var(--trial-tint-soft)] focus-visible:outline-offset-[-2px] active:bg-[var(--trial-tint-soft)]"
               >
-                <span className="min-w-0">
-                  <span className="block break-words text-base font-semibold">{offer.title}</span>
-                  <span className="mt-1 block text-sm text-[var(--trial-secondary)]">
-                    {priceLabel(offer.trialPriceMinor)}
-                  </span>
-                  {(offer.minAgeMonths !== null || offer.maxAgeMonths !== null) && (
-                    <span className="mt-1 block text-sm text-[var(--trial-secondary)]">
-                      Возраст{offer.minAgeMonths !== null ? ` от ${ageLabel(offer.minAgeMonths)}` : ''}
-                      {offer.maxAgeMonths !== null ? ` до ${ageLabel(offer.maxAgeMonths)}` : ''}
-                    </span>
-                  )}
+                <span className="mt-1 block text-sm text-[var(--trial-secondary)]">
+                  {priceLabel(offer.trialPriceMinor)}
                 </span>
-                <ChevronRight className="shrink-0 text-[var(--trial-tint)]" size={17} aria-hidden="true" />
-              </button>
+                {(offer.minAgeMonths !== null || offer.maxAgeMonths !== null) && (
+                  <span className="mt-1 block text-sm text-[var(--trial-secondary)]">
+                    Возраст{offer.minAgeMonths !== null ? ` от ${ageLabel(offer.minAgeMonths)}` : ''}
+                    {offer.maxAgeMonths !== null ? ` до ${ageLabel(offer.maxAgeMonths)}` : ''}
+                  </span>
+                )}
+              </SwimmingDirectionButton>
             ))}
           </div>
         )}

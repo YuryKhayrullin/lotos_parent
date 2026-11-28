@@ -28,11 +28,14 @@ export function parentCookies(value: string) {
 }
 function clientIp(headers: Headers, config: Configuration) {
   if (['local', 'test'].includes(config.APP_ENV)) return '127.0.0.1'
-  if (config.VERCEL === '1') {
-    const ip = headers.get('x-vercel-forwarded-for') || ''
-    if (isIP(ip)) return ip
-  }
-  return '127.0.0.1'
+  const header =
+    config.VERCEL === '1'
+      ? 'x-vercel-forwarded-for'
+      : process.env.TRUSTED_PROXY === 'caddy'
+        ? 'x-lotos-client-ip'
+        : null
+  const ip = header ? headers.get(header) : null
+  return ip && isIP(ip) ? ip : null
 }
 export async function crmRequest(
   path: string,
@@ -42,18 +45,14 @@ export async function crmRequest(
   const config = configuration()
   const method = options.method || 'GET',
     body = options.body || ''
-  if (
-    method === 'POST' &&
-    !['local', 'test'].includes(config.APP_ENV) &&
-    (config.VERCEL !== '1' || !isIP(headers.get('x-vercel-forwarded-for') || ''))
-  )
-    throw new ApiError(503, 'UNAVAILABLE', 'Вход временно недоступен')
+  const trustedIp = clientIp(headers, config)
+  if (method === 'POST' && !trustedIp) throw new ApiError(503, 'UNAVAILABLE', 'Вход временно недоступен')
   const cookie = parentCookies(headers.get('cookie') || '')
   const url = new URL('/api/parent/' + path, config.CRM_API_URL)
   if (!url.pathname.startsWith('/api/parent/') || url.origin !== new URL(config.CRM_API_URL).origin)
     throw new ApiError(400, 'INPUT', 'Недопустимый маршрут')
   const timestamp = Date.now().toString(),
-    ip = clientIp(headers, config)
+    ip = trustedIp || '127.0.0.1'
   const signature = gatewaySignature(
     config.CRM_GATEWAY_SECRET,
     timestamp,

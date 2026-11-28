@@ -4,7 +4,12 @@ function safeIdentifier(value: string | undefined) {
   return typeof value === 'string' && identifier.test(value)
 }
 
+export function isAllowedCheckoutPath(paths: readonly string[]) {
+  return paths.length === 3 && paths[0] === 'children' && safeIdentifier(paths[1]) && paths[2] === 'checkout'
+}
+
 export function isAllowedParentGetPath(paths: readonly string[]) {
+  if (isAllowedCheckoutPath(paths)) return true
   if (paths[0] === 'booking' && paths[1] === 'v2') {
     if (paths.length === 3 && ['catalog', 'availability'].includes(paths[2])) return true
     return paths.length === 5 && paths[2] === 'branches' && safeIdentifier(paths[3]) && paths[4] === 'lessons'

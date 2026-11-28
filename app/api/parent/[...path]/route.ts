@@ -3,7 +3,11 @@ import { crmRequest } from '@/lib/server/crm-api'
 import { failure, json } from '@/lib/server/errors'
 import { configuration } from '@/lib/server/config'
 import { ApiError } from '@/lib/server/errors'
-import { isAllowedParentGetPath, releaseIdentifier } from '@/lib/server/parent-route-policy'
+import {
+  isAllowedCheckoutPath,
+  isAllowedParentGetPath,
+  releaseIdentifier,
+} from '@/lib/server/parent-route-policy'
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 async function handle(request: Request, context: { params: Promise<{ path: string[] }> }) {
@@ -17,11 +21,12 @@ async function handle(request: Request, context: { params: Promise<{ path: strin
       )
         return new Response(null, { status: 405, headers: { allow: 'GET', 'cache-control': 'no-store' } })
       if (
-        paths.length !== 2 ||
-        paths[0] !== 'booking' ||
-        !['hold', 'confirm', 'status', 'cancel', 'resend-code', 'diagnostics', 'trial-request'].includes(
-          paths[1],
-        )
+        !isAllowedCheckoutPath(paths) &&
+        (paths.length !== 2 ||
+          paths[0] !== 'booking' ||
+          !['hold', 'confirm', 'status', 'cancel', 'resend-code', 'diagnostics', 'trial-request'].includes(
+            paths[1],
+          ))
       )
         return json({ error: 'Не найдено' }, 404)
       if (
@@ -50,7 +55,10 @@ async function handle(request: Request, context: { params: Promise<{ path: strin
         reader.releaseLock()
       }
       const body = new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks, length))
-      return await crmRequest(paths.join('/'), request.headers, { method: 'POST', body })
+      return await crmRequest(paths.map(encodeURIComponent).join('/'), request.headers, {
+        method: 'POST',
+        body,
+      })
     }
     if (!isAllowedParentGetPath(paths)) return json({ error: 'Не найдено' }, 404)
     const query = new URL(request.url).search

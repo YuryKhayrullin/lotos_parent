@@ -71,7 +71,7 @@ export function DashboardView() {
               <SubscriptionSummary overview={overview} />
               {overview.remainingLessons === 0 && (
                 <p className="mt-3 rounded-xl bg-amber-50 p-3 text-sm text-amber-800">
-                  Занятия закончились. Обратитесь в клуб для продления абонемента.
+                  Занятия закончились. Откройте раздел «Абонемент», чтобы посмотреть условия продления.
                 </p>
               )}
             </Card>
