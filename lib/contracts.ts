@@ -68,7 +68,7 @@ export type SubscriptionPeriod = {
   remainingLessons: number
 }
 export type Overview = {
-  subscription?: { availableLessons: number; items: SubscriptionPeriod[] }
+  subscription?: { availableLessons: number; futureLessons?: number; items: SubscriptionPeriod[] }
   child: Child
   remainingLessons: number
   weekStart: string
