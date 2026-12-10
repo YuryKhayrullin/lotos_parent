@@ -11,6 +11,7 @@ import {
   CreditCard,
 } from 'lucide-react'
 import type { Lesson } from '@/lib/contracts'
+import { subscriptionPresentation } from '@/lib/subscription-presentation'
 import { trainingFormatLabel, dateLabel, timeLabel } from '@/lib/contracts'
 import { usePortal } from '@/components/portal/portal-provider'
 import { PortalScreen } from '@/components/portal/portal-screen'
@@ -21,6 +22,7 @@ export function DashboardView() {
   const overview = portal.overview
   const [lesson, setLesson] = useState<{ childId: string; value: Lesson } | null>(null)
   const next = overview?.nextLesson
+  const subscription = overview ? subscriptionPresentation(overview) : null
   return (
     <PortalScreen>
       {overview && (
@@ -69,7 +71,7 @@ export function DashboardView() {
             </section>
             <Card>
               <SubscriptionSummary overview={overview} />
-              {overview.remainingLessons === 0 && (
+              {subscription?.remaining === 0 && subscription.futureLessons === 0 && (
                 <p className="mt-3 rounded-xl bg-amber-50 p-3 text-sm text-amber-800">
                   Занятия закончились. Откройте раздел «Абонемент», чтобы посмотреть условия продления.
                 </p>

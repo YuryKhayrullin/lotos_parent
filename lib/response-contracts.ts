@@ -71,6 +71,7 @@ export const overviewResponse: z.ZodType<Overview> = z.object({
   subscription: z
     .object({
       availableLessons: z.number().int().nonnegative(),
+      futureLessons: z.number().int().nonnegative().optional(),
       items: z
         .array(
           z
