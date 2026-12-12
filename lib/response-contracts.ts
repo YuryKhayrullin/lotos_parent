@@ -263,6 +263,43 @@ export function parseApiResponse(path: string, value: unknown, method = 'GET'): 
   if (pathname === '/api/auth/sign-out') return z.object({ success: z.literal(true) }).parse(value)
   if (pathname === '/api/parent/children')
     return z.object({ parentName: z.string(), children: z.array(childResponse).max(1000) }).parse(value)
+  const source = z.enum(['portal', 'email'])
+  const notice = z.object({ id, from: day, to: day, createdAt: instant, source: source.optional() })
+  if (/^\/api\/parent\/children\/[^/]+\/absence-notices$/.test(pathname))
+    return z
+      .object({ enabled: z.boolean(), emailEnabled: z.boolean().optional(), items: z.array(notice).max(30) })
+      .parse(value)
+  if (/^\/api\/parent\/children\/[^/]+\/absence-notices\/email-ticket$/.test(pathname))
+    return z
+      .object({
+        to: z.email(),
+        subject: z.string().regex(/^LOTOS-Справка [A-Za-z0-9_-]{32}$/),
+        expiresAt: instant,
+      })
+      .parse(value)
+  const document = z.object({
+    id,
+    kind: z.enum(['pool', 'absence', 'other']),
+    source,
+    issuedOn: day.nullable(),
+    validUntil: day.nullable(),
+    createdAt: instant,
+    sizeBytes: z
+      .number()
+      .int()
+      .positive()
+      .max(3 * 1024 * 1024),
+    extension: z.enum(['pdf', 'png', 'jpg', 'jpeg']),
+    canEdit: z.boolean(),
+  })
+  if (/^\/api\/parent\/children\/[^/]+\/documents$/.test(pathname))
+    return method === 'POST'
+      ? document.parse(value)
+      : z
+          .object({ enabled: z.boolean(), items: z.array(document).max(20), nextCursor: id.nullable() })
+          .parse(value)
+  if (/^\/api\/parent\/children\/[^/]+\/documents\/[^/]+\/(dates|remove)$/.test(pathname))
+    return z.object({ success: z.literal(true) }).parse(value)
   const match = pathname.match(/^\/api\/parent\/children\/([^/]+)\/(overview|payments|schedule|attendance)$/)
   if (match?.[2] === 'overview') {
     const data = overviewResponse.parse(value)

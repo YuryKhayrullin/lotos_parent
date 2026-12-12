@@ -40,7 +40,7 @@ function clientIp(headers: Headers, config: Configuration) {
 export async function crmRequest(
   path: string,
   headers: Headers,
-  options: { method?: 'GET' | 'POST'; body?: string } = {},
+  options: { method?: 'GET' | 'POST'; body?: string; download?: boolean } = {},
 ) {
   const config = configuration()
   const method = options.method || 'GET',
@@ -81,7 +81,21 @@ export async function crmRequest(
   } catch {
     throw new ApiError(503, 'UNAVAILABLE', 'Сервис клуба временно недоступен. Попробуйте позже.')
   }
-  if (!/^application\/json(?:;|$)/i.test(result.headers.get('content-type') || '')) {
+  const contentType = result.headers.get('content-type') || ''
+  if (options.download && method === 'GET' && result.status === 200) {
+    const extension = { 'application/pdf': 'pdf', 'image/jpeg': 'jpg', 'image/png': 'png' }[contentType]
+    if (extension && result.body)
+      return new Response(result.body, {
+        headers: {
+          'content-type': contentType,
+          'content-disposition': 'attachment; filename="certificate.' + extension + '"',
+          'cache-control': 'private, no-store',
+          'x-content-type-options': 'nosniff',
+          'content-security-policy': "default-src 'none'; sandbox",
+        },
+      })
+  }
+  if (!/^application\/json(?:;|$)/i.test(contentType)) {
     await result.body?.cancel()
     throw new ApiError(503, 'UNAVAILABLE', 'Сервис клуба временно недоступен. Попробуйте позже.')
   }
