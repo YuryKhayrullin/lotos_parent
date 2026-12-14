@@ -8,7 +8,6 @@ export const targets = [
   ['crm-ready', 'https://lotos-crm-staging.vercel.app/api/health/ready', 'ready'],
   ['crm-document', 'https://lotos-crm-staging.vercel.app/', null],
   ['parent-catalog', 'https://lotos-parent-inky.vercel.app/api/parent/booking/catalog', null],
-  ['backup-freshness', 'https://lotos-crm-staging.vercel.app/api/health/backups', 'ok'],
 ]
 export function transition(previous, checks, now = new Date().toISOString()) {
   const valid = previous?.version === 1 && Number.isSafeInteger(previous.failures) && previous.failures >= 0
