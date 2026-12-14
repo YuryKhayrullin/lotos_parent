@@ -5,9 +5,12 @@ export function subscriptionPresentation(overview: Overview) {
   const active = items
     .filter((row) => row.startsOn <= today && row.endsOn >= today && row.remainingLessons > 0)
     .sort((a, b) => a.endsOn.localeCompare(b.endsOn))
-  const next = items
+  const future = items
     .filter((row) => row.startsOn > today && row.remainingLessons > 0)
-    .sort((a, b) => a.startsOn.localeCompare(b.startsOn))[0]
+    .sort((a, b) => a.startsOn.localeCompare(b.startsOn))
+  const next = future[0]
+  const futureLessons =
+    overview.subscription?.futureLessons ?? future.reduce((sum, item) => sum + item.remainingLessons, 0)
   const current: SubscriptionPeriod | undefined =
     active[0] ||
     items.filter((row) => row.startsOn <= today).sort((a, b) => b.endsOn.localeCompare(a.endsOn))[0] ||
@@ -23,7 +26,19 @@ export function subscriptionPresentation(overview: Overview) {
   const expired = Boolean(current && current.endsOn < today)
   const hasNext = Boolean(next && current && next.id !== current.id)
   const remind = Boolean(
-    current && !upcoming && !hasNext && (expired || remaining <= 2 || (daysLeft !== null && daysLeft <= 5)),
+    current &&
+    !upcoming &&
+    futureLessons === 0 &&
+    (expired || remaining <= 2 || (daysLeft !== null && daysLeft <= 5)),
   )
-  return { current, next: hasNext ? next : undefined, remaining, daysLeft, upcoming, expired, remind }
+  return {
+    current,
+    next: hasNext ? next : undefined,
+    remaining,
+    futureLessons,
+    daysLeft,
+    upcoming,
+    expired,
+    remind,
+  }
 }

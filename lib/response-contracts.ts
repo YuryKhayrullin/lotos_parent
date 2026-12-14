@@ -71,6 +71,7 @@ export const overviewResponse: z.ZodType<Overview> = z.object({
   subscription: z
     .object({
       availableLessons: z.number().int().nonnegative(),
+      futureLessons: z.number().int().nonnegative().optional(),
       items: z
         .array(
           z
@@ -147,8 +148,72 @@ const parentAttendanceResponse: z.ZodType<ParentAttendance> = z.object({
     .max(100),
 })
 const identityResponse = z.object({ user: z.object({ id, name: z.string() }) })
-export function parseApiResponse(path: string, value: unknown): unknown {
+const checkoutOrder = z.object({
+  id: z.uuid(),
+  title: z.string(),
+  amountMinor: z.string().regex(/^\d{1,13}$/),
+  status: z.enum(['pending', 'review', 'succeeded', 'canceled']),
+  test: z.boolean(),
+  createdAt: instant,
+  needsReview: z.boolean().optional(),
+  confirmationUrl: z
+    .url()
+    .refine((value) => {
+      const url = new URL(value)
+      if (
+        process.env.NODE_ENV === 'development' &&
+        url.protocol === 'http:' &&
+        ['localhost', '127.0.0.1'].includes(url.hostname) &&
+        url.port &&
+        !url.username &&
+        !url.password &&
+        url.pathname === '/api/payments/yookassa/demo'
+      )
+        return true
+      return (
+        url.protocol === 'https:' &&
+        !url.username &&
+        !url.password &&
+        !url.port &&
+        ['yoomoney.ru', 'yookassa.ru'].some(
+          (domain) => url.hostname === domain || url.hostname.endsWith('.' + domain),
+        )
+      )
+    })
+    .nullable(),
+})
+const checkoutTariff = z.object({
+  id,
+  title: z.string(),
+  amountMinor: z.string().regex(/^\d{1,13}$/),
+  lessons: z.number().int().positive(),
+  validityDays: z.number().int().positive(),
+  revision: instant,
+})
+const checkoutOffer = checkoutTariff.extend({
+  category: z.enum(['swimming', 'synchronized_swimming']),
+  lessonsPerWeek: z.number().int().positive(),
+  canPurchase: z.boolean(),
+})
+export type CheckoutOffer = z.infer<typeof checkoutOffer>
+const checkoutCatalog = z.object({
+  branchName: z.string().nullable().optional(),
+  offers: z.array(checkoutOffer).optional(),
+  demo: z.boolean().optional(),
+  blocked: z.boolean(),
+  test: z.boolean(),
+  order: checkoutOrder.nullable(),
+  tariffs: z.array(checkoutTariff),
+})
+export type CheckoutOrder = z.infer<typeof checkoutOrder>
+export type CheckoutCatalog = z.infer<typeof checkoutCatalog>
+
+export function parseApiResponse(path: string, value: unknown, method = 'GET'): unknown {
   const pathname = new URL(path, 'http://parent.internal').pathname
+  if (/^\/api\/parent\/children\/[^/]+\/checkout$/.test(pathname)) {
+    const schema = method.toUpperCase() === 'POST' ? z.object({ order: checkoutOrder }) : checkoutCatalog
+    return schema.parse(value)
+  }
   if (
     ['/api/parent/booking/hold', '/api/parent/booking/status', '/api/parent/booking/resend-code'].includes(
       pathname,
@@ -198,6 +263,43 @@ export function parseApiResponse(path: string, value: unknown): unknown {
   if (pathname === '/api/auth/sign-out') return z.object({ success: z.literal(true) }).parse(value)
   if (pathname === '/api/parent/children')
     return z.object({ parentName: z.string(), children: z.array(childResponse).max(1000) }).parse(value)
+  const source = z.enum(['portal', 'email'])
+  const notice = z.object({ id, from: day, to: day, createdAt: instant, source: source.optional() })
+  if (/^\/api\/parent\/children\/[^/]+\/absence-notices$/.test(pathname))
+    return z
+      .object({ enabled: z.boolean(), emailEnabled: z.boolean().optional(), items: z.array(notice).max(30) })
+      .parse(value)
+  if (/^\/api\/parent\/children\/[^/]+\/absence-notices\/email-ticket$/.test(pathname))
+    return z
+      .object({
+        to: z.email(),
+        subject: z.string().regex(/^LOTOS-Справка [A-Za-z0-9_-]{32}$/),
+        expiresAt: instant,
+      })
+      .parse(value)
+  const document = z.object({
+    id,
+    kind: z.enum(['pool', 'absence', 'other']),
+    source,
+    issuedOn: day.nullable(),
+    validUntil: day.nullable(),
+    createdAt: instant,
+    sizeBytes: z
+      .number()
+      .int()
+      .positive()
+      .max(3 * 1024 * 1024),
+    extension: z.enum(['pdf', 'png', 'jpg', 'jpeg']),
+    canEdit: z.boolean(),
+  })
+  if (/^\/api\/parent\/children\/[^/]+\/documents$/.test(pathname))
+    return method === 'POST'
+      ? document.parse(value)
+      : z
+          .object({ enabled: z.boolean(), items: z.array(document).max(20), nextCursor: id.nullable() })
+          .parse(value)
+  if (/^\/api\/parent\/children\/[^/]+\/documents\/[^/]+\/(dates|remove)$/.test(pathname))
+    return z.object({ success: z.literal(true) }).parse(value)
   const match = pathname.match(/^\/api\/parent\/children\/([^/]+)\/(overview|payments|schedule|attendance)$/)
   if (match?.[2] === 'overview') {
     const data = overviewResponse.parse(value)

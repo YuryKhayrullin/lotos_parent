@@ -87,10 +87,10 @@ export function SubscriptionCard({ overview }: { overview: Overview }) {
           <strong className="shrink-0 text-sm text-slate-800">{money(last.amountMinor)}</strong>
         </div>
       )}
-      {state.next && (
+      {state.futureLessons > 0 && (
         <p className="mt-4 flex gap-2 rounded-2xl bg-emerald-50 p-3 text-sm text-emerald-900">
           <CheckCheck size={18} className="shrink-0" />
-          Следующий пакет уже оплачен. Начало {dateLabel(state.next.startsOn)}.
+          Оплачено на будущее · {state.futureLessons}
         </p>
       )}
       {state.remind && (

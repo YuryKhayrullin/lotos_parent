@@ -28,6 +28,7 @@ test('expiry reminder appears five days before; prepaid next package suppresses 
   const value = subscriptionPresentation(prepaid)
   assert.equal(value.remind, false)
   assert.equal(value.next?.id, 'next')
+  assert.equal(value.futureLessons, 4)
 })
 test('legacy responses do not invent expiry from last payment or request payment', () => {
   const result = subscriptionPresentation({ ...overview, subscription: undefined })

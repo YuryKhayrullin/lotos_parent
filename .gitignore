@@ -2,6 +2,7 @@ node_modules/
 .next/
 .generated/
 .env*
+!.env.vercel.production.example
 !.env.example
 .private/
 *.tsbuildinfo

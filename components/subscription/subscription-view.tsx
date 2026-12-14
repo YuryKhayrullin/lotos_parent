@@ -9,14 +9,11 @@ import { usePortal } from '@/components/portal/portal-provider'
 import { PortalScreen } from '@/components/portal/portal-screen'
 import { SubscriptionSummary } from '@/components/portal/summary-cards'
 import { Card, EmptyState, Eyebrow } from '@/components/ui/portal-ui'
+import { OnlineCheckout } from './online-checkout'
 
 export function SubscriptionView() {
   const portal = usePortal()
-  return (
-    <SubscriptionContent
-      key={portal.overview ? portal.overview.child.id + ':' + portal.overview.updatedAt : 'loading'}
-    />
-  )
+  return <SubscriptionContent key={portal.overview?.child.id ?? 'loading'} />
 }
 
 function SubscriptionContent() {
@@ -40,6 +37,7 @@ function SubscriptionContent() {
     <PortalScreen>
       {overview && page && (
         <div className="space-y-5">
+          <OnlineCheckout child={overview.child} refresh={portal.refresh} />
           <div className="grid gap-5 lg:grid-cols-[0.9fr_1.1fr]">
             <Card>
               <SubscriptionSummary overview={overview} />
@@ -61,7 +59,7 @@ function SubscriptionContent() {
                 </div>
               </div>
               <p className="mt-4 text-xs leading-5 text-[var(--color-muted)]">
-                Кабинет показывает остаток и платежи, которые администратор подтвердил в CRM.
+                Подтверждённые платежи и остаток занятий обновляются из CRM.
               </p>
             </Card>
           </div>

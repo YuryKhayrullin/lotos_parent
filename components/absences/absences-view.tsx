@@ -1,12 +1,13 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { FileUp, HeartPulse, MessageCircle, RefreshCw } from 'lucide-react'
+import { HeartPulse, RefreshCw } from 'lucide-react'
 import { addDays, dateLabel, localDay, type ParentAttendance } from '@/lib/contracts'
 import { requestJson } from '@/lib/api-client'
 import { usePortal } from '@/components/portal/portal-provider'
 import { PortalScreen } from '@/components/portal/portal-screen'
 import { Card, EmptyState } from '@/components/ui/portal-ui'
+import { AbsenceNoticeForm } from './absence-notice-form'
 
 export function AbsencesView() {
   const portal = usePortal()
@@ -32,7 +33,7 @@ export function AbsencesView() {
   }, [portal.selectedChild, portal.selectedId])
 
   const absences =
-    data?.days.flatMap((day) =>
+    (data?.childId === portal.selectedId ? data : null)?.days.flatMap((day) =>
       day.lessons.filter((lesson) => lesson.attendance === 'absent').map((lesson) => ({ day, lesson })),
     ) || []
 
@@ -68,12 +69,14 @@ export function AbsencesView() {
                   </div>
                   <span className="rounded-full bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-700">
                     {lesson.absenceResolution === 'excused'
-                      ? 'Принята'
+                      ? 'Уважительная причина'
                       : lesson.absenceResolution === 'makeup'
                         ? 'Отработка'
                         : lesson.absenceResolution === 'pending'
-                          ? 'На проверке'
-                          : 'Без справки'}
+                          ? 'Решение ожидается'
+                          : lesson.absenceResolution === 'charge'
+                            ? 'Списание'
+                            : 'Решение не указано'}
                   </span>
                 </div>
               ))}
@@ -85,46 +88,13 @@ export function AbsencesView() {
             />
           )}
         </Card>
-        <Card>
-          <p className="text-[0.65rem] font-semibold uppercase tracking-[0.2em] text-[var(--color-subtle)]">
-            Как это работает
-          </p>
-          <div className="mt-5 space-y-4 text-sm text-[var(--color-muted)]">
-            <p>
-              <b className="text-[var(--color-ink)]">Сообщите заранее.</b>
-              <br />
-              Тренер увидит информацию до начала занятия.
-            </p>
-            <p>
-              <b className="text-[var(--color-ink)]">Загрузите справку.</b>
-              <br />
-              После добавления раздела загрузки документ будет доступен только клубу.
-            </p>
-            <p>
-              <b className="text-[var(--color-ink)]">Дождитесь решения.</b>
-              <br />
-              Только принятая справка может сохранить занятие или оформить отработку.
-            </p>
-          </div>
-          <div className="mt-6 flex flex-wrap gap-2">
-            <button
-              type="button"
-              disabled
-              className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-cyan-900 px-4 text-sm font-semibold text-white opacity-60"
-            >
-              <FileUp size={17} />
-              Загрузить справку — скоро
-            </button>
-            <button
-              type="button"
-              disabled
-              className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-slate-200 px-4 text-sm font-semibold text-slate-500"
-            >
-              <MessageCircle size={17} />
-              Спросить тренера — скоро
-            </button>
-          </div>
-        </Card>
+        {portal.selectedChild && (
+          <AbsenceNoticeForm
+            key={portal.selectedId}
+            childId={portal.selectedId}
+            today={localDay(portal.selectedChild.timeZone)}
+          />
+        )}
       </div>
     </PortalScreen>
   )
