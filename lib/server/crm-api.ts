@@ -28,32 +28,36 @@ export function parentCookies(value: string) {
 }
 function clientIp(headers: Headers, config: Configuration) {
   if (['local', 'test'].includes(config.APP_ENV)) return '127.0.0.1'
-  if (config.VERCEL === '1') {
-    const ip = headers.get('x-vercel-forwarded-for') || ''
-    if (isIP(ip)) return ip
-  }
-  return '127.0.0.1'
+  const header =
+    config.VERCEL === '1'
+      ? 'x-vercel-forwarded-for'
+      : process.env.TRUSTED_PROXY === 'caddy'
+        ? 'x-lotos-client-ip'
+        : null
+  const ip = header ? headers.get(header) : null
+  return ip && isIP(ip) ? ip : null
 }
 export async function crmRequest(
   path: string,
   headers: Headers,
-  options: { method?: 'GET' | 'POST'; body?: string } = {},
+  options: { method?: 'GET' | 'POST'; body?: string; download?: boolean } = {},
 ) {
+  const start = performance.now()
   const config = configuration()
+  const trace =
+    config.APP_ENV === 'test' &&
+    process.env.LOTOS_STABILITY_PARENT_TIMING === '1' &&
+    /^(?:bootstrap|children\/[^/?]+\/overview)(?:\?|$)/.test(path)
   const method = options.method || 'GET',
     body = options.body || ''
-  if (
-    method === 'POST' &&
-    !['local', 'test'].includes(config.APP_ENV) &&
-    (config.VERCEL !== '1' || !isIP(headers.get('x-vercel-forwarded-for') || ''))
-  )
-    throw new ApiError(503, 'UNAVAILABLE', 'Вход временно недоступен')
+  const trustedIp = clientIp(headers, config)
+  if (method === 'POST' && !trustedIp) throw new ApiError(503, 'UNAVAILABLE', 'Вход временно недоступен')
   const cookie = parentCookies(headers.get('cookie') || '')
   const url = new URL('/api/parent/' + path, config.CRM_API_URL)
   if (!url.pathname.startsWith('/api/parent/') || url.origin !== new URL(config.CRM_API_URL).origin)
     throw new ApiError(400, 'INPUT', 'Недопустимый маршрут')
   const timestamp = Date.now().toString(),
-    ip = clientIp(headers, config)
+    ip = trustedIp || '127.0.0.1'
   const signature = gatewaySignature(
     config.CRM_GATEWAY_SECRET,
     timestamp,
@@ -63,6 +67,7 @@ export async function crmRequest(
     ip,
     body,
   )
+  const upstreamStart = performance.now()
   let result: Response
   try {
     result = await fetch(url, {
@@ -82,7 +87,22 @@ export async function crmRequest(
   } catch {
     throw new ApiError(503, 'UNAVAILABLE', 'Сервис клуба временно недоступен. Попробуйте позже.')
   }
-  if (!/^application\/json(?:;|$)/i.test(result.headers.get('content-type') || '')) {
+  const upstreamMs = performance.now() - upstreamStart
+  const contentType = result.headers.get('content-type') || ''
+  if (options.download && method === 'GET' && result.status === 200) {
+    const extension = { 'application/pdf': 'pdf', 'image/jpeg': 'jpg', 'image/png': 'png' }[contentType]
+    if (extension && result.body)
+      return new Response(result.body, {
+        headers: {
+          'content-type': contentType,
+          'content-disposition': 'attachment; filename="certificate.' + extension + '"',
+          'cache-control': 'private, no-store',
+          'x-content-type-options': 'nosniff',
+          'content-security-policy': "default-src 'none'; sandbox",
+        },
+      })
+  }
+  if (!/^application\/json(?:;|$)/i.test(contentType)) {
     await result.body?.cancel()
     throw new ApiError(503, 'UNAVAILABLE', 'Сервис клуба временно недоступен. Попробуйте позже.')
   }
@@ -95,9 +115,23 @@ export async function crmRequest(
     if (/^(?:__Secure-)?lotos_parent\./.test(value) && !/;\s*domain=/i.test(value))
       output.append('set-cookie', value)
   }
+  if (trace) {
+    const serverTiming = result.headers.get('server-timing')
+    output.set(
+      'server-timing',
+      [
+        serverTiming,
+        'parent_upstream;dur=' + upstreamMs.toFixed(2),
+        'parent_gateway;dur=' + (performance.now() - start).toFixed(2),
+      ]
+        .filter(Boolean)
+        .join(', '),
+    )
+  }
   return new Response(result.body, { status: result.status, headers: output })
 }
 export async function crmJson<T>(path: string, headers: Headers): Promise<T> {
+  const start = performance.now()
   const response = await crmRequest(path, headers)
   let data
   try {
@@ -115,7 +149,19 @@ export async function crmJson<T>(path: string, headers: Headers): Promise<T> {
     )
   try {
     const route = path.startsWith('auth/') ? '/api/' + path : '/api/parent/' + path
-    return parseApiResponse(route, data) as T
+    const value = parseApiResponse(route, data) as T
+    const id = headers.get('x-lotos-benchmark-id')
+    const timings = response.headers.get('server-timing')
+    if (timings && id && /^[a-f0-9-]{36}$/.test(id)) {
+      console.info(
+        'LOTOS_PARENT_TIMING ' +
+          JSON.stringify({
+            id,
+            timings: timings + ', parent_bootstrap;dur=' + (performance.now() - start).toFixed(2),
+          }),
+      )
+    }
+    return value
   } catch {
     throw new ApiError(503, 'UNAVAILABLE', 'Сервис клуба вернул некорректные данные. Попробуйте позже.')
   }
@@ -138,21 +184,12 @@ export async function parentSession(headers: Headers) {
   const data = await crmJson<{ user: Identity }>('auth/get-session?refresh=0', headers)
   return data.user
 }
-export async function parentBootstrap(headers: Headers) {
-  const user = await parentSession(headers)
-  let { children } = await crmJson<{ children: Child[] }>('children', headers)
-  let overview: Overview | null = null
-  if (children[0]) {
-    try {
-      overview = await crmJson<Overview>(
-        'children/' + encodeURIComponent(children[0].id) + '/overview',
-        headers,
-      )
-    } catch (error) {
-      if (!(error instanceof ApiError) || error.status !== 404) throw error
-      children = (await crmJson<{ children: Child[] }>('children', headers)).children
-      // Client refresh loads the current selection, without rendering any revoked data.
-    }
-  }
-  return { user, children, overview }
+export function parentBootstrap(headers: Headers, child: string, week: string) {
+  const params = new URLSearchParams()
+  if (child && child.length <= 100) params.set('child', child)
+  if (week) params.set('week', week)
+  return crmJson<{ user: Identity; children: Child[]; overview: Overview | null }>(
+    'bootstrap' + (params.size ? '?' + params : ''),
+    headers,
+  )
 }

@@ -7,6 +7,7 @@ import {
   ClipboardCheck,
   CreditCard,
   FileHeart,
+  Files,
   Home,
   LogOut,
   RefreshCw,
@@ -21,6 +22,7 @@ const navigation = [
   { path: '/schedule', label: 'Расписание', icon: CalendarDays },
   { path: '/attendance', label: 'Посещаемость', icon: ClipboardCheck },
   { path: '/absences', label: 'Пропуски', icon: FileHeart },
+  { path: '/documents', label: 'Справки', icon: Files },
   { path: '/subscription', label: 'Абонемент', icon: CreditCard },
 ] as const
 
@@ -126,7 +128,7 @@ export function PortalShell({ children }: { children: React.ReactNode }) {
             </div>
           </header>
 
-          <div className="w-full flex-1 px-4 pb-28 pt-6 sm:px-8 xl:pb-12">
+          <div className="w-full flex-1 px-4 pb-44 pt-6 sm:px-8 sm:pb-28 xl:pb-12">
             {portal.selectedChild && (
               <div className="mb-6 flex flex-wrap items-center gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-4 shadow-[var(--shadow-card)] sm:px-5">
                 <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-cyan-50 font-semibold text-cyan-800">
@@ -170,7 +172,7 @@ export function PortalShell({ children }: { children: React.ReactNode }) {
 
       <nav
         aria-label="Мобильные разделы"
-        className="fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-30 flex rounded-2xl border border-slate-200 bg-white p-2 shadow-[var(--shadow-float)] xl:hidden"
+        className="fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-30 grid grid-cols-3 rounded-2xl border border-slate-200 bg-white p-2 shadow-[var(--shadow-float)] sm:grid-cols-6 xl:hidden"
       >
         {navigation.map(({ path, label, icon: Icon }) => {
           const active = current.path === path

@@ -94,6 +94,29 @@ test('client treats invalid successful responses and network failures as recover
   )
 })
 
+test('checkout validates catalog reads and order mutations against their own response contracts', async (t) => {
+  const path = '/api/parent/children/child-a/checkout'
+  const order = {
+    id: 'a5b8c924-d00e-4682-938d-7efc632289bf',
+    title: 'Абонемент',
+    amountMinor: '1500000',
+    status: 'pending',
+    test: false,
+    createdAt: '2026-10-19T10:00:00Z',
+    confirmationUrl: 'https://yoomoney.ru/checkout/example',
+  }
+  const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json({ order }))
+  await assert.rejects(requestJson(path), /некорректные данные/)
+  await assert.rejects(requestJson(path + '?checkout=' + order.id), /некорректные данные/)
+  assert.deepEqual(await requestJson(path, { method: 'POST' }), { order })
+
+  const catalog = { blocked: false, test: false, order, tariffs: [] }
+  fetch.mock.mockImplementation(async () => Response.json(catalog))
+  assert.deepEqual(await requestJson(path), catalog)
+  fetch.mock.mockImplementation(async () => Response.json({ ...catalog, tariffs: null }))
+  await assert.rejects(requestJson(path), /некорректные данные/)
+})
+
 test('invitation and recovery states reject broken upstream responses', () => {
   for (const route of ['/api/auth/invitation-status', '/api/auth/recovery-status']) {
     assert.equal((parseApiResponse(route, { state: 'expired' }) as { state: string }).state, 'expired')
