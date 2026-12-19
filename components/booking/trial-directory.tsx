@@ -1,10 +1,8 @@
 'use client'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { ChevronDown, Search } from 'lucide-react'
 import { TrialPoolCard, TrialPoolDialog } from './trial-pool-card'
-import { normalizeTrialSearch, trialLocations, type TrialLocation } from '@/lib/trial-locations'
-import { requestJson } from '@/lib/api-client'
-import type { CatalogV2 } from '@/lib/booking-v2'
+import { normalizeTrialSearch, type TrialLocation } from '@/lib/trial-locations'
 import type { TrialRequestConsent } from '@/lib/trial-request'
 
 export function TrialDirectory({
@@ -23,24 +21,11 @@ export function TrialDirectory({
   )
   const [search, setSearch] = useState(q)
   const [town, setTown] = useState(cities.includes(city) ? city : '')
-  const [directory, setDirectory] = useState(locations)
   const [requestKeys] = useState(() => new Map<string, string>())
   const [selectedId, setSelectedId] = useState<string | null>(null)
-  const selected = directory.find((location) => location.id === selectedId)
-  useEffect(() => {
-    if (!consent) return
-    const controller = new AbortController()
-    void requestJson<CatalogV2>('/api/parent/booking/v2/catalog?limit=24', { signal: controller.signal })
-      .then((catalog) => {
-        if (!controller.signal.aborted) setDirectory(trialLocations(catalog.branches))
-      })
-      .catch(() => {
-        // The directory and club phone remain available during an upstream failure.
-      })
-    return () => controller.abort()
-  }, [consent])
+  const selected = locations.find((location) => location.id === selectedId)
   const words = normalizeTrialSearch(search).split(' ').filter(Boolean)
-  const matches = directory.filter(
+  const matches = locations.filter(
     (location) =>
       (!town || location.city === town) && words.every((word) => location.searchText.includes(word)),
   )
