@@ -24,6 +24,7 @@ export function TrialDirectory({
   const [search, setSearch] = useState(q)
   const [town, setTown] = useState(cities.includes(city) ? city : '')
   const [directory, setDirectory] = useState(locations)
+  const [requestKeys] = useState(() => new Map<string, string>())
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const selected = directory.find((location) => location.id === selectedId)
   useEffect(() => {
@@ -121,7 +122,14 @@ export function TrialDirectory({
           </p>
         </div>
       )}
-      {selected && <TrialPoolDialog branch={selected} consent={consent} close={() => setSelectedId(null)} />}
+      {selected && (
+        <TrialPoolDialog
+          branch={selected}
+          consent={consent}
+          requestKeys={requestKeys}
+          close={() => setSelectedId(null)}
+        />
+      )}
     </div>
   )
 }

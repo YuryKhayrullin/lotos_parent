@@ -7,7 +7,7 @@ export function SwimmingDirectionButton({
   ...button
 }: {
   title: string
-  children: ReactNode
+  children?: ReactNode
   onClick: ComponentProps<'button'>['onClick']
 }) {
   return (
