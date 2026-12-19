@@ -95,9 +95,6 @@ export type TrialLocation = {
   offers: Array<{
     category: BookingCategory
     title: string
-    trialPriceMinor: string | null
-    minAgeMonths: number | null
-    maxAgeMonths: number | null
     branchId: string | null
   }>
 }
@@ -129,7 +126,7 @@ export function trialLocations(branches: readonly PublicBranch[]): TrialLocation
         normalizeTrialSearch(branch.address).includes(street) &&
         houseNumbers(branch.address) === houseNumbers(address),
     )
-    // An informational card can always offer a call; submit only to a uniquely matched CRM branch and published offer.
+    // Intake is available only for an unambiguous CRM branch and a published offer.
     const crm = matches.length === 1 ? matches[0] : undefined
     return {
       id,
@@ -142,13 +139,10 @@ export function trialLocations(branches: readonly PublicBranch[]): TrialLocation
       searchText: normalizeTrialSearch([name, city, address, metro, ...aliases].join(' ')),
       arrivalText: crm?.arrivalText ?? null,
       offers: directions.map(({ category, title }) => {
-        const offer = crm?.offers.find((item) => item.category === category)
+        const offer = crm?.offers.find((item) => item.category === category && item.published)
         return {
           category,
           title,
-          trialPriceMinor: offer?.trialPriceMinor ?? null,
-          minAgeMonths: offer?.minAgeMonths ?? null,
-          maxAgeMonths: offer?.maxAgeMonths ?? null,
           branchId: offer ? (crm?.id ?? null) : null,
         }
       }),

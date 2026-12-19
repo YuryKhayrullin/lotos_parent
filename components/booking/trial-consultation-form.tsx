@@ -1,48 +1,30 @@
-import {
-  useId,
-  useRef,
-  useState,
-  type ChangeEvent,
-  type ComponentPropsWithoutRef,
-  type FormEvent,
-} from 'react'
+import { useId, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
 import { CheckCircle2, Phone } from 'lucide-react'
 import { requestJson } from '@/lib/api-client'
 import type { BookingCategory } from '@/lib/booking-v2'
 import { legalOperator } from '@/lib/legal/operator'
 import { trialPhone, type TrialRequestConsent } from '@/lib/trial-request'
 
-function ContactField({ label, ...input }: ComponentPropsWithoutRef<'input'> & { label: string }) {
-  return (
-    <label className="block min-w-0 text-sm font-medium text-[var(--trial-ink)]">
-      {label}
-      <input
-        className="mt-1.5 block min-h-11 w-full min-w-0 rounded-xl border border-[var(--trial-border)] bg-white px-3 text-base font-normal placeholder:text-[var(--trial-secondary)]"
-        required
-        {...input}
-      />
-    </label>
-  )
-}
-
 export function TrialConsultationForm({
   branchId,
   category,
   consent,
+  requestKeys,
 }: {
-  branchId: string | null
-  category?: BookingCategory
-  consent: TrialRequestConsent | null
+  branchId: string
+  category: BookingCategory
+  consent: TrialRequestConsent
+  requestKeys: Map<string, string>
 }) {
   const consentId = useId()
   const [acceptedConsentVersion, setAcceptedConsentVersion] = useState<string>()
   const [phone, setPhone] = useState('')
   const [pending, setPending] = useState(false)
   const [error, setError] = useState('')
-  const [sentCategory, setSentCategory] = useState<BookingCategory>()
+  const [sent, setSent] = useState(false)
   const submitting = useRef(false)
-  const attempt = useRef<{ payload: string; key: string } | null>(null)
-  const consentAccepted = Boolean(consent && acceptedConsentVersion === consent.version)
+  const dialLink = useRef<HTMLAnchorElement>(null)
+  const consentAccepted = acceptedConsentVersion === consent.version
 
   function changePhone(event: ChangeEvent<HTMLInputElement>) {
     const input = event.currentTarget
@@ -64,37 +46,33 @@ export function TrialConsultationForm({
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (!branchId || !consent || !category || !consentAccepted || submitting.current) return
+    if (!consentAccepted || submitting.current || sent) return
     const form = event.currentTarget
-    const fields = new FormData(form)
+    const nameInput = form.elements.namedItem('firstName') as HTMLInputElement
+    const firstName = nameInput.value.trim()
+    if (!/\p{L}/u.test(firstName) || /\p{C}/u.test(firstName) || firstName.length > 100) {
+      setError('Введите имя.')
+      nameInput.focus()
+      return
+    }
     const national = trialPhone(phone).national
     if (national.length !== 10) {
       setError('Введите 10 цифр номера после +7.')
       form.querySelector<HTMLInputElement>('input[name="phone"]')?.focus()
       return
     }
-    const firstName = String(fields.get('firstName') || '').trim()
-    const lastName = String(fields.get('lastName') || '').trim()
-    if (!firstName || !lastName) {
-      setError('Введите имя и фамилию родителя.')
-      return
-    }
     const data = {
+      source: 'yandex_maps',
       branchId,
       category,
       firstName,
-      lastName,
-      email: String(fields.get('email') || '')
-        .trim()
-        .toLowerCase(),
       phone: '+7' + national,
-      childAge: Number(fields.get('childAge')),
       consentVersion: consent.version,
       consentAccepted,
     }
     const payload = JSON.stringify(data)
-    const requestKey = attempt.current?.payload === payload ? attempt.current.key : crypto.randomUUID()
-    attempt.current = { payload, key: requestKey }
+    const requestKey = requestKeys.get(payload) ?? crypto.randomUUID()
+    requestKeys.set(payload, requestKey)
     submitting.current = true
     setPending(true)
     setError('')
@@ -104,39 +82,27 @@ export function TrialConsultationForm({
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ ...data, requestKey }),
       })
-      setSentCategory(category)
-      attempt.current = null
-      setPhone('')
-      setAcceptedConsentVersion(undefined)
-      form.reset()
     } catch (failure) {
-      setError(
-        failure instanceof Error ? failure.message : 'Не удалось отправить заявку. Попробуйте ещё раз.',
-      )
+      setError(failure instanceof Error ? failure.message : 'Не удалось сохранить заявку. Повторите попытку.')
+      return
     } finally {
       submitting.current = false
       setPending(false)
     }
+
+    if (!form.isConnected) return
+    const link = dialLink.current
+    setSent(true)
+    link?.click()
   }
 
-  if (category && sentCategory === category) {
-    return (
-      <div role="status" className="rounded-2xl bg-white p-5">
-        <CheckCircle2 className="mb-3 size-7 text-emerald-600" aria-hidden="true" />
-        <p className="text-lg font-semibold">Заявка получена</p>
-        <p className="mt-1 text-sm leading-6 text-[var(--trial-secondary)]">
-          Администратор позвонит и поможет подобрать время пробного занятия.
-        </p>
-      </div>
-    )
-  }
-
-  if (!branchId || !consent) {
+  if (sent) {
     return (
       <div className="space-y-3 rounded-2xl bg-white p-4">
-        <p className="text-sm leading-5 text-[var(--trial-secondary)]">
-          Пока заявки принимаем по телефону. Позвоните, и мы поможем подобрать пробное занятие.
-        </p>
+        <div role="status">
+          <CheckCircle2 className="mb-2 size-6 text-emerald-600" aria-hidden="true" />
+          <p className="text-lg font-semibold">Заявка сохранена</p>
+        </div>
         <a
           href={legalOperator.phoneHref}
           className="flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[var(--trial-tint)] px-4 text-sm font-semibold text-white hover:bg-[#004e9e]"
@@ -150,38 +116,25 @@ export function TrialConsultationForm({
 
   return (
     <form aria-busy={pending} className="space-y-3" onSubmit={(event) => void submit(event)}>
-      <div className="grid gap-3 sm:grid-cols-2">
-        <ContactField
-          label="Имя родителя"
+      <label className="block text-sm font-medium text-[var(--trial-ink)]">
+        Имя
+        <input
           name="firstName"
           type="text"
           autoComplete="given-name"
           maxLength={100}
+          required
+          className="mt-1.5 block min-h-11 w-full rounded-xl border border-[var(--trial-border)] bg-white px-3 text-base font-normal"
         />
-        <ContactField
-          label="Фамилия родителя"
-          name="lastName"
-          type="text"
-          autoComplete="family-name"
-          maxLength={100}
-        />
-      </div>
-      <ContactField
-        label="Электронная почта"
-        name="email"
-        type="email"
-        autoComplete="email"
-        maxLength={254}
-      />
+      </label>
       <label className="block text-sm font-medium text-[var(--trial-ink)]">
-        Номер телефона для звонка
+        Телефон
         <span className="mt-1.5 flex items-center gap-2 rounded-xl border border-[var(--trial-border)] bg-white px-3 focus-within:ring-2 focus-within:ring-[var(--trial-tint)]">
           <span className="shrink-0 border-r border-[var(--trial-border)] pr-2 text-base" aria-hidden="true">
             +7
           </span>
           <input
             name="phone"
-            aria-label="Номер телефона для звонка"
             type="tel"
             autoComplete="tel-national"
             value={phone}
@@ -192,16 +145,6 @@ export function TrialConsultationForm({
           />
         </span>
       </label>
-      <ContactField
-        label="Возраст ребёнка"
-        name="childAge"
-        type="text"
-        inputMode="numeric"
-        placeholder="Полных лет"
-        maxLength={2}
-        pattern="(?:[0-9]|1[0-7])"
-        title="Возраст в полных годах от 0 до 17"
-      />
       <div className="rounded-xl border border-[var(--trial-border)] bg-white px-3">
         <label
           htmlFor={consentId}
@@ -236,11 +179,12 @@ export function TrialConsultationForm({
       )}
       <button
         type="submit"
-        disabled={!category || !consentAccepted || pending}
+        disabled={!consentAccepted || pending}
         className="mt-1 min-h-12 w-full rounded-xl bg-[var(--trial-tint)] px-4 text-center text-sm font-semibold text-white enabled:hover:bg-[#004e9e] disabled:bg-[var(--trial-fill)] disabled:text-[var(--trial-secondary)]"
       >
-        {pending ? 'Отправляем…' : 'Проконсультироваться'}
+        {pending ? 'Сохраняем заявку…' : 'Позвонить в клуб'}
       </button>
+      <a ref={dialLink} href={legalOperator.phoneHref} hidden />
     </form>
   )
 }

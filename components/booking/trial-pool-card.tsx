@@ -1,11 +1,9 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import Image from 'next/image'
-import { ChevronLeft, ChevronRight, MapPin, Navigation, Phone, TrainFront, Waves, X } from 'lucide-react'
+import { ChevronLeft, ChevronRight, MapPin, Navigation, TrainFront, Waves, X } from 'lucide-react'
 import { TrialConsultationForm } from './trial-consultation-form'
 import { SwimmingDirectionButton } from '@/components/ui/swimming-direction-button'
 import { bookingMapUrl } from '@/lib/booking-contracts'
-import { ageLabel, priceLabel } from '@/lib/booking-v2'
-import { legalOperator } from '@/lib/legal/operator'
 import type { TrialLocation } from '@/lib/trial-locations'
 import type { TrialRequestConsent } from '@/lib/trial-request'
 
@@ -113,10 +111,12 @@ export function TrialPoolCard({ branch, open }: { branch: TrialLocation; open: (
 export function TrialPoolDialog({
   branch,
   consent,
+  requestKeys,
   close,
 }: {
   branch: TrialLocation
   consent: TrialRequestConsent | null
+  requestKeys: Map<string, string>
   close: () => void
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
@@ -124,6 +124,7 @@ export function TrialPoolDialog({
   const lastChoice = useRef<HTMLButtonElement>(null)
   const [selectedOffer, setSelectedOffer] = useState<TrialLocation['offers'][number] | null>(null)
   const heading = useId()
+  const offers = consent ? branch.offers.filter((offer) => offer.branchId) : []
 
   useEffect(() => {
     const element = dialog.current
@@ -220,21 +221,24 @@ export function TrialPoolDialog({
           </>
         )}
       </div>
-      <div hidden={!selectedOffer} className="p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:p-6">
-        <TrialConsultationForm
-          branchId={selectedOffer?.branchId ?? null}
-          category={selectedOffer?.category}
-          consent={consent}
-        />
-      </div>
+      {selectedOffer?.branchId && consent && (
+        <div className="p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:p-6">
+          <TrialConsultationForm
+            branchId={selectedOffer.branchId}
+            category={selectedOffer.category}
+            consent={consent}
+            requestKeys={requestKeys}
+          />
+        </div>
+      )}
       <div
         hidden={Boolean(selectedOffer)}
         className="space-y-3 p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:p-6"
       >
         <PoolPhoto branch={branch} alt={branch.name} className="aspect-[2/1] rounded-2xl" />
-        {branch.offers.length > 0 && (
+        {offers.length ? (
           <div className="divide-y divide-[var(--trial-border)] overflow-hidden rounded-[1.125rem] bg-white">
-            {branch.offers.map((offer) => (
+            {offers.map((offer) => (
               <SwimmingDirectionButton
                 key={offer.category}
                 title={offer.title}
@@ -242,31 +246,15 @@ export function TrialPoolDialog({
                   lastChoice.current = event.currentTarget
                   setSelectedOffer(offer)
                 }}
-              >
-                <span className="mt-1 block text-sm text-[var(--trial-secondary)]">
-                  {priceLabel(offer.trialPriceMinor)}
-                </span>
-                {(offer.minAgeMonths !== null || offer.maxAgeMonths !== null) && (
-                  <span className="mt-1 block text-sm text-[var(--trial-secondary)]">
-                    Возраст{offer.minAgeMonths !== null ? ` от ${ageLabel(offer.minAgeMonths)}` : ''}
-                    {offer.maxAgeMonths !== null ? ` до ${ageLabel(offer.maxAgeMonths)}` : ''}
-                  </span>
-                )}
-              </SwimmingDirectionButton>
+              />
             ))}
           </div>
+        ) : (
+          <p className="text-sm leading-5 text-[var(--trial-secondary)]">
+            Сейчас для этого бассейна нельзя отправить заявку. Попробуйте позже или выберите другой бассейн.
+          </p>
         )}
-        <p className="text-sm leading-5 text-[var(--trial-secondary)]">
-          Администратор расскажет о первом занятии и подберёт удобное время.
-        </p>
-        <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2.5">
-          <a
-            href={legalOperator.phoneHref}
-            className="flex min-h-12 items-center justify-center gap-2 rounded-xl bg-[var(--trial-tint)] px-3 py-2 text-center text-sm font-semibold text-white hover:bg-[#004e9e]"
-          >
-            <Phone size={17} className="shrink-0" aria-hidden="true" />
-            Позвонить в клуб
-          </a>
+        <div className="flex justify-end">
           <a
             href={bookingMapUrl(branch)}
             target="_blank"

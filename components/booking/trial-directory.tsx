@@ -22,6 +22,7 @@ export function TrialDirectory({
   const [search, setSearch] = useState(q)
   const [town, setTown] = useState(cities.includes(city) ? city : '')
   const [selected, setSelected] = useState<TrialLocation | null>(null)
+  const [requestKeys] = useState(() => new Map<string, string>())
   const words = normalizeTrialSearch(search).split(' ').filter(Boolean)
   const matches = locations.filter(
     (location) =>
@@ -105,7 +106,14 @@ export function TrialDirectory({
           </p>
         </div>
       )}
-      {selected && <TrialPoolDialog branch={selected} consent={consent} close={() => setSelected(null)} />}
+      {selected && (
+        <TrialPoolDialog
+          branch={selected}
+          consent={consent}
+          requestKeys={requestKeys}
+          close={() => setSelected(null)}
+        />
+      )}
     </div>
   )
 }
