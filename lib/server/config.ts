@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { metrikaOrigin } from '../analytics/metrika'
 import type { TrialRequestConsent } from '../trial-request'
 
 const schema = z.object({
@@ -11,6 +12,21 @@ const schema = z.object({
 })
 export type Configuration = z.infer<typeof schema>
 export class ConfigurationError extends Error {}
+
+export function productionMetrikaId(
+  values: Record<string, string | undefined> = process.env,
+): number | undefined {
+  if (
+    values.NODE_ENV !== 'production' ||
+    values.APP_ENV !== 'production' ||
+    (values.VERCEL === '1' && values.VERCEL_ENV !== 'production') ||
+    URL.parse(values.APP_URL || '')?.href !== metrikaOrigin + '/' ||
+    values.YANDEX_METRIKA_ID !== '115256144'
+  )
+    return undefined
+
+  return Number(values.YANDEX_METRIKA_ID)
+}
 
 export function trialRequestConsent(values = process.env): TrialRequestConsent | null {
   const version = values.TRIAL_REQUEST_CONSENT_VERSION || ''

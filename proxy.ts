@@ -1,5 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import { NextResponse, type NextRequest } from 'next/server'
+import { isTrialMetrikaRoute, metrikaOrigin } from './lib/analytics/metrika'
+import { productionMetrikaId } from './lib/server/config'
 import { contentSecurityPolicy, bookingImageOrigins } from './lib/server/content-security-policy'
 
 export function proxy(request: NextRequest) {
@@ -12,6 +14,9 @@ export function proxy(request: NextRequest) {
     request.nextUrl.pathname === '/select-city/branches' ||
       request.nextUrl.pathname === '/select-city/branches/',
     bookingPage ? bookingImageOrigins(process.env) : [],
+    Boolean(productionMetrikaId()) &&
+      request.headers.get('host') === new URL(metrikaOrigin).host &&
+      isTrialMetrikaRoute(request.nextUrl.pathname, request.nextUrl.searchParams),
   )
   const headers = new Headers(request.headers)
   headers.set('x-nonce', nonce)

@@ -1,14 +1,21 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import Link from 'next/link'
+import { usePathname, useSearchParams } from 'next/navigation'
 import { Cookie, LockKeyhole, X } from 'lucide-react'
+import { metrikaConsentKey, syncTrialMetrika, trialMetrikaUrl } from '@/lib/analytics/metrika'
 import { cookieNoticeDismissed, cookieNoticeKey } from '@/lib/legal/cookie-notice'
 
-export function CookieNotice() {
+export function CookieNotice({ metrikaId }: { metrikaId?: number }) {
   const [visible, setVisible] = useState(false)
   const [settings, setSettings] = useState(false)
+  const [analyticsAllowed, setAnalyticsAllowed] = useState(false)
   const dialog = useRef<HTMLDialogElement>(null)
+  const pathname = usePathname()
+  const query = useSearchParams()
+  const trialUrl = metrikaId ? trialMetrikaUrl(pathname, query) : null
+
   useEffect(() => {
     try {
       setVisible(!cookieNoticeDismissed(localStorage.getItem(cookieNoticeKey), Date.now()))
@@ -16,6 +23,41 @@ export function CookieNotice() {
       setVisible(true)
     }
   }, [])
+  useEffect(() => {
+    if (!metrikaId) return
+    function readAnalyticsConsent() {
+      try {
+        setAnalyticsAllowed(localStorage.getItem(metrikaConsentKey) === 'granted')
+      } catch {
+        setAnalyticsAllowed(false)
+      }
+    }
+    function handleStorage(event: StorageEvent) {
+      if (event.key === metrikaConsentKey || event.key === null) readAnalyticsConsent()
+    }
+    readAnalyticsConsent()
+    window.addEventListener('storage', handleStorage)
+    window.addEventListener('pageshow', readAnalyticsConsent)
+    return () => {
+      window.removeEventListener('storage', handleStorage)
+      window.removeEventListener('pageshow', readAnalyticsConsent)
+    }
+  }, [metrikaId])
+  useLayoutEffect(() => {
+    syncTrialMetrika(metrikaId, trialUrl, analyticsAllowed)
+  }, [analyticsAllowed, metrikaId, trialUrl])
+
+  function setAnalyticsConsent(allowed: boolean) {
+    if (!allowed) syncTrialMetrika(metrikaId, trialUrl, false)
+    setAnalyticsAllowed(allowed)
+    try {
+      if (allowed) localStorage.setItem(metrikaConsentKey, 'granted')
+      else localStorage.removeItem(metrikaConsentKey)
+    } catch {
+      /* Browser storage is optional. */
+    }
+  }
+
   useEffect(() => {
     const element = dialog.current
     if (!settings || !element) return
@@ -59,8 +101,10 @@ export function CookieNotice() {
             <div className="min-w-0 flex-1">
               <p className="text-sm font-semibold">Cookies для безопасного входа</p>
               <p className="mt-1 text-xs leading-6 text-slate-600">
-                Кабинету нужны служебные cookies авторизации. Рекламные счётчики и аналитика не подключены.
-                Закрытие уведомления не является согласием на обработку данных.
+                Кабинету нужны служебные cookies авторизации.
+                {trialUrl &&
+                  ' Яндекс Метрику для страницы пробного занятия можно разрешить в настройках cookies.'}
+                {' Закрытие уведомления не является согласием на обработку данных.'}
               </p>
               <Link
                 href="/legal/privacy"
@@ -119,9 +163,24 @@ export function CookieNotice() {
             </p>
           </div>
           <p className="mt-4 text-sm leading-6 text-slate-600">
-            Аналитические и рекламные технологии не подключены. Здесь нет скрытого разрешения на их включение.
             Настройка закрытия уведомления хранится только в этом браузере до 180 дней.
           </p>
+          {(trialUrl || analyticsAllowed) && (
+            <label className="mt-4 flex min-h-11 items-center gap-3 rounded-2xl bg-cyan-50 p-4 text-sm text-slate-900">
+              <input
+                type="checkbox"
+                checked={analyticsAllowed}
+                onChange={(event) => setAnalyticsConsent(event.currentTarget.checked)}
+              />
+              <span>
+                <span className="block font-semibold">Разрешить Яндекс Метрику</span>
+                <span className="mt-1 block text-slate-600">
+                  Учитывает просмотры страницы пробного занятия и нажатие «Позвонить в клуб» после сохранения
+                  заявки.
+                </span>
+              </span>
+            </label>
+          )}
           <Link
             href="/legal/cookies"
             onClick={() => setSettings(false)}

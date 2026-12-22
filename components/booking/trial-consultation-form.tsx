@@ -1,5 +1,6 @@
 import { useId, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
 import { CheckCircle2, Phone } from 'lucide-react'
+import { trackBookingCallClick } from '@/lib/analytics/metrika'
 import { requestJson } from '@/lib/api-client'
 import type { BookingCategory } from '@/lib/booking-v2'
 import { legalOperator } from '@/lib/legal/operator'
@@ -23,6 +24,7 @@ export function TrialConsultationForm({
   const [error, setError] = useState('')
   const [sent, setSent] = useState(false)
   const submitting = useRef(false)
+  const callActivated = useRef(false)
   const dialLink = useRef<HTMLAnchorElement>(null)
   const consentAccepted = acceptedConsentVersion === consent.version
 
@@ -46,6 +48,8 @@ export function TrialConsultationForm({
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    const userActivatedCall = callActivated.current
+    callActivated.current = false
     if (!consentAccepted || submitting.current || sent) return
     const form = event.currentTarget
     const nameInput = form.elements.namedItem('firstName') as HTMLInputElement
@@ -83,16 +87,17 @@ export function TrialConsultationForm({
         body: JSON.stringify({ ...data, requestKey }),
       })
     } catch (failure) {
+      submitting.current = false
       setError(failure instanceof Error ? failure.message : 'Не удалось сохранить заявку. Повторите попытку.')
       return
     } finally {
-      submitting.current = false
       setPending(false)
     }
 
     if (!form.isConnected) return
     const link = dialLink.current
     setSent(true)
+    if (link && userActivatedCall) trackBookingCallClick()
     link?.click()
   }
 
@@ -115,7 +120,11 @@ export function TrialConsultationForm({
   }
 
   return (
-    <form aria-busy={pending} className="space-y-3" onSubmit={(event) => void submit(event)}>
+    <form
+      aria-busy={pending}
+      className="ym-disable-submit ym-hide-content space-y-3"
+      onSubmit={(event) => void submit(event)}
+    >
       <label className="block text-sm font-medium text-[var(--trial-ink)]">
         Имя
         <input
@@ -124,7 +133,7 @@ export function TrialConsultationForm({
           autoComplete="given-name"
           maxLength={100}
           required
-          className="mt-1.5 block min-h-11 w-full rounded-xl border border-[var(--trial-border)] bg-white px-3 text-base font-normal"
+          className="ym-disable-keys mt-1.5 block min-h-11 w-full rounded-xl border border-[var(--trial-border)] bg-white px-3 text-base font-normal"
         />
       </label>
       <label className="block text-sm font-medium text-[var(--trial-ink)]">
@@ -140,7 +149,7 @@ export function TrialConsultationForm({
             value={phone}
             onChange={changePhone}
             placeholder="(___) ___-__-__"
-            className="min-h-11 w-full min-w-0 bg-transparent text-base font-normal focus:outline-none focus-visible:shadow-none"
+            className="ym-disable-keys min-h-11 w-full min-w-0 bg-transparent text-base font-normal focus:outline-none focus-visible:shadow-none"
             required
           />
         </span>
@@ -180,6 +189,14 @@ export function TrialConsultationForm({
       <button
         type="submit"
         disabled={!consentAccepted || pending}
+        onClick={(event) => {
+          if (!event.nativeEvent.isTrusted) return
+          callActivated.current = true
+          // Native validation can cancel the submit event for this click.
+          window.setTimeout(() => {
+            callActivated.current = false
+          }, 0)
+        }}
         className="mt-1 min-h-12 w-full rounded-xl bg-[var(--trial-tint)] px-4 text-center text-sm font-semibold text-white enabled:hover:bg-[#004e9e] disabled:bg-[var(--trial-fill)] disabled:text-[var(--trial-secondary)]"
       >
         {pending ? 'Сохраняем заявку…' : 'Позвонить в клуб'}

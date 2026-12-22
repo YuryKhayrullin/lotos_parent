@@ -4,6 +4,7 @@ export function contentSecurityPolicy(
   https: boolean,
   bookingMaps = false,
   bookingImages: string[] = [],
+  trialMetrika = false,
 ) {
   if (!/^[A-Za-z0-9+/]{43}=$/.test(nonce)) throw new Error('Invalid CSP nonce')
   return (
@@ -12,9 +13,11 @@ export function contentSecurityPolicy(
       "script-src 'self' 'nonce-" + nonce + "' 'strict-dynamic'" + (development ? " 'unsafe-eval'" : ''),
       "script-src-attr 'none'",
       "style-src 'self' 'unsafe-inline'",
-      "img-src 'self' blob: data:" + (bookingImages.length ? ' ' + bookingImages.join(' ') : ''),
+      "img-src 'self' blob: data:" +
+        (bookingImages.length ? ' ' + bookingImages.join(' ') : '') +
+        (trialMetrika ? ' https://mc.yandex.ru/watch/' : ''),
       "font-src 'self'",
-      "connect-src 'self'" + (development ? ' ws: wss:' : ''),
+      "connect-src 'self'" + (development ? ' ws: wss:' : '') + (trialMetrika ? ' https://mc.yandex.ru' : ''),
       bookingMaps ? 'frame-src https://yandex.ru/map-widget/' : "frame-src 'none'",
       "object-src 'none'",
       "base-uri 'none'",

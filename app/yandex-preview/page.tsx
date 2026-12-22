@@ -71,12 +71,12 @@ export default function YandexPreviewPage() {
                     </p>
                   </div>
 
-                  <Link
+                  <a
                     href="/select-city?source=yandex_maps"
                     className="flex min-h-14 w-full items-center justify-center gap-2 rounded-2xl bg-[#50c51a] px-5 text-base font-bold text-white shadow-sm transition hover:bg-[#46b216] active:translate-y-px"
                   >
                     Записаться <ArrowRight aria-hidden="true" size={19} />
-                  </Link>
+                  </a>
 
                   <p className="text-center text-xs leading-5 text-slate-500">
                     Это безопасная имитация. Действующая ссылка YCLIENTS в Яндекс Картах не изменяется.

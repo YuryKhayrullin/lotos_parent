@@ -27,3 +27,14 @@ test('development allows Next debugging and local websockets without forcing HTT
   assert.match(policy, /connect-src 'self' ws: wss:/)
   assert.doesNotMatch(policy, /upgrade-insecure-requests/)
 })
+
+test('trial Metrika only adds its receiver and image transport to CSP', () => {
+  const nonce = randomBytes(32).toString('base64')
+  const policy = contentSecurityPolicy(nonce, false, true, false, [], true)
+  assert.match(policy, /connect-src 'self' https:\/\/mc\.yandex\.ru;/)
+  assert.match(policy, /img-src 'self' blob: data: https:\/\/mc\.yandex\.ru\/watch\/;/)
+  assert.equal(
+    policy.replace(/ https:\/\/mc\.yandex\.ru(?:\/watch\/)?/g, ''),
+    contentSecurityPolicy(nonce, false, true),
+  )
+})
