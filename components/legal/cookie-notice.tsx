@@ -26,6 +26,9 @@ export function CookieNotice({
   const pathname = usePathname()
   const query = useSearchParams()
   const isTrial = isTrialMetrikaRoute(pathname, query)
+  const isTrialDocument =
+    pathname.startsWith('/legal/trial-consent/') ||
+    (['/legal/privacy', '/legal/cookies'].includes(pathname) && query.get('source') === 'yandex_maps')
   const trialUrl = metrikaId ? trialMetrikaUrl(pathname, query) : null
   const analyticsAllowed = preference === 'granted' || (preference === null && automaticAnalytics)
 
@@ -65,12 +68,7 @@ export function CookieNotice({
     }
   }
 
-  if (
-    isTrial ||
-    pathname === '/legal/privacy' ||
-    pathname === '/legal/cookies' ||
-    pathname.startsWith('/legal/trial-consent/')
-  ) {
+  if (isTrial || isTrialDocument) {
     return (
       <footer className="mx-auto max-w-4xl px-4 py-5 text-center text-xs text-slate-600">
         {trialUrl && (
@@ -80,11 +78,11 @@ export function CookieNotice({
           </p>
         )}
         <div className="flex flex-wrap items-center justify-center gap-x-5">
-          <Link href="/legal/privacy" className="flex min-h-11 items-center">
+          <Link href="/legal/privacy?source=yandex_maps" className="flex min-h-11 items-center">
             Политика конфиденциальности
           </Link>
           {trialUrl && (
-            <Link href="/legal/cookies" className="flex min-h-11 items-center">
+            <Link href="/legal/cookies?source=yandex_maps" className="flex min-h-11 items-center">
               Как работает аналитика
             </Link>
           )}

@@ -287,8 +287,16 @@ try {
       assert.deepEqual(goals(await events(page)), [])
       await page.getByRole('link', { name: 'Политика конфиденциальности' }).click()
       await page.waitForFunction(() => window.testEvents.some((e) => e[1] === 'destruct'))
+      assert.match(page.url(), /\/legal\/privacy\?source=yandex_maps$/)
+      const notice = page.getByRole('complementary', { name: 'Уведомление о cookies' })
+      assert.equal(await notice.count(), 0)
       await page.getByRole('link', { name: 'Ко входу в кабинет' }).click()
       await page.waitForURL('**/login')
+      await page
+        .getByRole('navigation', { name: 'Конфиденциальность и условия' })
+        .getByRole('link', { name: 'Политика конфиденциальности' })
+        .click()
+      await notice.waitFor()
       assert.equal(tagRequests, 2)
       await context.addCookies([
         { name: 'lotos_parent.session_token', value: 'test-only', url: parentOrigin },
