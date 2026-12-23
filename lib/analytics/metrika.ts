@@ -47,12 +47,11 @@ type Visit = {
   id: number
   url: string
   initialized: boolean
-  pendingGoals: number
 }
 
 let visit: Visit | undefined
 let lastHit: string | null = null
-let scriptRequested = false
+let scriptLoading: Promise<void> | undefined
 let scriptLoaded = false
 
 export function isTrialMetrikaRoute(pathname: string, params: Pick<URLSearchParams, 'getAll'>): boolean {
@@ -104,7 +103,6 @@ function sendPageView(current: Visit) {
     send(current.id, 'hit', current.url, { referer, title: 'Пробное занятие LOTOS' })
     lastHit = current.url
   }
-  for (; current.pendingGoals > 0; current.pendingGoals--) send(current.id, 'reachGoal', 'booking_call_click')
 }
 
 export function syncTrialMetrika(id: number | undefined, url: string | null, allowed: boolean) {
@@ -115,13 +113,11 @@ export function syncTrialMetrika(id: number | undefined, url: string | null, all
     return
   }
 
-  visit ??= { id, url, initialized: false, pendingGoals: 0 }
-  if (visit.url !== url) visit.pendingGoals = 0
+  visit ??= { id, url, initialized: false }
   visit.url = url
   sendPageView(visit)
 
-  if (scriptRequested) return
-  scriptRequested = true
+  if (scriptLoading) return
   if (!window.ym) {
     const queue: Metrika = (...command) => (queue.a ??= []).push(command)
     queue.l = Date.now()
@@ -132,15 +128,34 @@ export function syncTrialMetrika(id: number | undefined, url: string | null, all
   script.async = true
   script.referrerPolicy = 'no-referrer'
   script.src = `https://mc.yandex.ru/metrika/tag.js?id=${id}`
-  script.onload = () => {
-    scriptLoaded = true
-    if (visit) sendPageView(visit)
-  }
+  scriptLoading = new Promise((resolve) => {
+    script.onload = () => {
+      scriptLoaded = true
+      if (visit) sendPageView(visit)
+      resolve()
+    }
+    script.onerror = () => resolve()
+  })
   document.head.append(script)
 }
 
-export function trackBookingCallClick() {
-  if (!visit || visit.url !== currentTrialUrl()) return
-  if (visit.initialized && lastHit === visit.url) send(visit.id, 'reachGoal', 'booking_call_click')
-  else visit.pendingGoals++
+export async function trackBookingCallClick() {
+  const current = visit
+  const url = currentTrialUrl()
+  if (!current || current.url !== url) return
+
+  if (!current.initialized && scriptLoading) {
+    // Let a script already loading finish, without holding the call indefinitely.
+    let timeout: ReturnType<typeof setTimeout> | undefined
+    await Promise.race([
+      scriptLoading,
+      new Promise<void>((resolve) => {
+        timeout = setTimeout(resolve, 400)
+      }),
+    ])
+    clearTimeout(timeout)
+  }
+  if (visit === current && current.initialized && lastHit === url && currentTrialUrl() === url) {
+    send(current.id, 'reachGoal', 'booking_call_click')
+  }
 }

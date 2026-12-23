@@ -17,7 +17,10 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       <body>
         {children}
         <Suspense>
-          <CookieNotice metrikaId={productionMetrikaId()} />
+          <CookieNotice
+            metrikaId={productionMetrikaId()}
+            automaticAnalytics={process.env.YANDEX_METRIKA_AUTOMATIC === '1'}
+          />
         </Suspense>
       </body>
     </html>

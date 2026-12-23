@@ -141,11 +141,6 @@ dialog::backdrop {
   background: rgb(28 28 34 / 42%);
 }
 
-[data-trial-entry] ~ .cookie-notice {
-  position: static;
-  margin-bottom: 1rem;
-}
-
 @media (max-width: 639px) {
   dialog.portal-dialog {
     width: 100%;

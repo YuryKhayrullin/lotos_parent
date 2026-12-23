@@ -9,6 +9,7 @@ const root = fileURLToPath(new URL('../', import.meta.url))
 const parentOrigin = 'https://parent.sportclublotos.ru'
 const localParent = 'http://127.0.0.1:3193'
 const crmOrigin = 'https://crm.example.test'
+const automatic = process.argv.includes('--automatic')
 const landing = '/select-city?source=yandex_maps&yclid=1234567890123456&utm_source=yandex&token=private'
 const events = (page) => page.evaluate(() => window.testEvents)
 const goals = (items) => items.filter((event) => Array.isArray(event) && event[1] === 'reachGoal')
@@ -115,6 +116,7 @@ const child = spawn(
       TRIAL_REQUEST_CONSENT_VERSION: 'yandex-maps-v1',
       TRIAL_REQUEST_CONSENT_URL: parentOrigin + '/legal/trial-consent/yandex-maps-v1',
       YANDEX_METRIKA_ID: '115256144',
+      YANDEX_METRIKA_AUTOMATIC: automatic ? '1' : '0',
       NEXT_TELEMETRY_DISABLED: '1',
     },
     stdio: ['ignore', 'pipe', 'pipe'],
@@ -144,7 +146,8 @@ try {
   )
   const { chromium } = await import('@playwright/test')
   browser = await chromium.launch({ args: ['--host-resolver-rules=MAP * ~NOTFOUND'] })
-  for (const mode of ['working', 'blocked', 'pending']) {
+  for (const mode of automatic ? ['working', 'blocked', 'pending', 'refused'] : ['inactive', 'granted']) {
+    const tracking = mode === 'working' || mode === 'granted'
     const context = await browser.newContext({
       viewport: { width: 390, height: 844 },
       serviceWorkers: 'block',
@@ -178,7 +181,7 @@ try {
       if (url.origin === 'https://mc.yandex.ru' && url.pathname === '/metrika/tag.js') {
         tagRequests++
         if (mode === 'pending') await pendingTag
-        if (mode !== 'working') return route.abort('blockedbyclient')
+        if (mode === 'blocked') return route.abort('blockedbyclient')
         assert.equal(url.searchParams.get('id'), '115256144')
         return route.fulfill({
           contentType: 'text/javascript',
@@ -188,17 +191,31 @@ try {
       return route.abort('blockedbyclient')
     })
 
+    if (mode === 'granted') {
+      await page.goto(parentOrigin + '/legal/cookies')
+      await page.evaluate(() => localStorage.setItem('lotos.metrika-consent.v1', 'granted'))
+    }
     const response = await page.goto(parentOrigin + landing)
     assert.match(
       response.headers()['content-security-policy'],
       /connect-src 'self' https:\/\/mc\.yandex\.ru;/,
     )
-    await page.getByRole('button', { name: 'Понятно', exact: true }).click()
-    assert.equal(tagRequests, 0)
-    await page.getByRole('button', { name: 'Настройки cookies' }).click()
-    await page.getByLabel('Разрешить Яндекс Метрику').check()
-    await page.getByRole('button', { name: 'Закрыть настройки cookies' }).click()
-    if (mode === 'working') await page.waitForFunction(() => window.testEvents.some((e) => e[1] === 'hit'))
+    assert.equal(await page.getByRole('dialog').count(), 0)
+    assert.equal(await page.getByRole('button', { name: 'Настройки cookies' }).count(), 0)
+    assert.equal(await page.getByRole('complementary', { name: 'Уведомление о cookies' }).count(), 0)
+    if (tracking || mode === 'refused') {
+      await page.waitForFunction(() => window.testEvents.some((e) => e[1] === 'hit'))
+    }
+    if (mode === 'refused') {
+      await page.getByRole('button', { name: 'Отключить аналитику' }).click()
+      assert.equal((await events(page)).at(-1)[1], 'destruct')
+      assert.equal(await page.evaluate(() => localStorage.getItem('lotos.metrika-consent.v1')), 'denied')
+      await page.reload()
+    }
+    if (mode === 'inactive' || mode === 'refused') {
+      await page.getByText('Аналитика в этом браузере отключена.', { exact: false }).waitFor()
+      assert.deepEqual(await events(page), [])
+    }
     assert.deepEqual(goals(await events(page)), [])
     await page.getByLabel('Город').selectOption('Москва')
     assert.match(page.url(), /yclid=1234567890123456&utm_source=yandex/)
@@ -244,11 +261,8 @@ try {
     await page.getByText('Заявка сохранена').waitFor()
     assert.equal(requests, before + (mode === 'working' ? 2 : 1))
     const goal = [115256144, 'reachGoal', 'booking_call_click']
-    assert.deepEqual(
-      (await events(page)).slice(mode === 'working' ? -2 : -1),
-      mode === 'working' ? [goal, 'dial'] : ['dial'],
-    )
-    assert.equal(tagRequests, 1)
+    assert.deepEqual((await events(page)).slice(tracking ? -2 : -1), tracking ? [goal, 'dial'] : ['dial'])
+    assert.equal(tagRequests, mode === 'inactive' ? 0 : 1)
 
     if (mode === 'working') {
       await page.evaluate(() =>
@@ -286,6 +300,10 @@ try {
       assert.equal(tagRequests, 2)
     }
     releaseTag()
+    if (mode === 'pending') {
+      await page.waitForFunction(() => window.testEvents.some((e) => e[1] === 'hit'))
+      assert.deepEqual(goals(await events(page)), [])
+    }
     await context.close()
     console.log(`Trial Metrika passed (${mode})`)
   }

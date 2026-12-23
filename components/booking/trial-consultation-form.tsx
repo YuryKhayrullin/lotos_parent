@@ -88,16 +88,17 @@ export function TrialConsultationForm({
       })
     } catch (failure) {
       submitting.current = false
+      setPending(false)
       setError(failure instanceof Error ? failure.message : 'Не удалось сохранить заявку. Повторите попытку.')
       return
-    } finally {
-      setPending(false)
     }
 
     if (!form.isConnected) return
+    if (dialLink.current && userActivatedCall) await trackBookingCallClick()
+    if (!form.isConnected) return
     const link = dialLink.current
+    setPending(false)
     setSent(true)
-    if (link && userActivatedCall) trackBookingCallClick()
     link?.click()
   }
 

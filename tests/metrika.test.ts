@@ -61,7 +61,7 @@ test('only the trial route and its campaign query parameters are reported', () =
   assert.equal(trialMetrikaUrl('/select-city', query), null)
 })
 
-test('loads once, drops queued goals on exit and reports only active visits', (t) => {
+test('loads once, drops pending goals on exit and reports only active visits', async (t) => {
   let script: HTMLScriptElement | undefined
   let scripts = 0
   const calls = t.mock.fn<NonNullable<Window['ym']>>()
@@ -85,16 +85,17 @@ test('loads once, drops queued goals on exit and reports only active visits', (t
   })
 
   syncTrialMetrika(undefined, landing, true)
-  trackBookingCallClick()
+  await trackBookingCallClick()
   assert.equal(scripts, 0)
   syncTrialMetrika(id, landing, true)
-  trackBookingCallClick()
+  const pendingGoal = trackBookingCallClick()
   assert.equal(scripts, 1)
   assert.equal(calls.mock.callCount(), 0)
   browser.location = new URL('/subscription', metrikaOrigin)
   syncTrialMetrika(id, null, true)
   assert.equal(script?.src, `https://mc.yandex.ru/metrika/tag.js?id=${id}`)
   script?.onload?.call(script, new Event('load'))
+  await pendingGoal
   assert.equal(calls.mock.callCount(), 0)
 
   browser.location = new URL(landing + '&q=private')
@@ -111,7 +112,7 @@ test('loads once, drops queued goals on exit and reports only active visits', (t
       title: 'Пробное занятие LOTOS',
     },
   ])
-  trackBookingCallClick()
+  await trackBookingCallClick()
   assert.deepEqual(calls.mock.calls[2].arguments, [id, 'reachGoal', 'booking_call_click'])
 
   const next = landing + '&utm_source=yandex'
@@ -127,7 +128,7 @@ test('loads once, drops queued goals on exit and reports only active visits', (t
     },
   ])
   browser.location = new URL('/login', metrikaOrigin)
-  trackBookingCallClick()
+  await trackBookingCallClick()
   syncTrialMetrika(id, null, true)
   assert.deepEqual(calls.mock.calls[4].arguments, [id, 'destruct'])
   syncTrialMetrika(id, null, true)
@@ -138,12 +139,12 @@ test('loads once, drops queued goals on exit and reports only active visits', (t
   assert.equal(calls.mock.callCount(), 7)
   syncTrialMetrika(id, landing, false)
   assert.deepEqual(calls.mock.calls[7].arguments, [id, 'destruct'])
-  trackBookingCallClick()
+  await trackBookingCallClick()
   syncTrialMetrika(id, landing, true)
   assert.equal(calls.mock.calls[8].arguments[1], 'init')
   assert.equal(calls.mock.callCount(), 9)
   calls.mock.mockImplementation(() => {
     throw new Error('SDK unavailable')
   })
-  assert.doesNotThrow(trackBookingCallClick)
+  await assert.doesNotReject(trackBookingCallClick)
 })
