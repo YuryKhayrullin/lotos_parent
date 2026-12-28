@@ -170,3 +170,9 @@ export function trainingFormatLabel(value: Child['trainingFormat']) {
       ? 'Вода + зал · 120 мин'
       : 'Формат не указан'
 }
+
+const plural = new Intl.PluralRules('ru')
+export const lessonCount = (count: number) => {
+  const form = plural.select(count)
+  return count + (form === 'one' ? ' занятие' : form === 'few' ? ' занятия' : ' занятий')
+}

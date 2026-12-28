@@ -110,10 +110,10 @@ test('checkout validates catalog reads and order mutations against their own res
   await assert.rejects(requestJson(path + '?checkout=' + order.id), /некорректные данные/)
   assert.deepEqual(await requestJson(path, { method: 'POST' }), { order })
 
-  const catalog = { blocked: false, test: false, order, tariffs: [] }
+  const catalog = { blocked: false, test: false, order, plan: null, options: [] }
   fetch.mock.mockImplementation(async () => Response.json(catalog))
   assert.deepEqual(await requestJson(path), catalog)
-  fetch.mock.mockImplementation(async () => Response.json({ ...catalog, tariffs: null }))
+  fetch.mock.mockImplementation(async () => Response.json({ ...catalog, options: null }))
   await assert.rejects(requestJson(path), /некорректные данные/)
 })
 

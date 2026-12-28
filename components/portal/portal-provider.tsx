@@ -80,6 +80,7 @@ export function PortalProvider({
         params.set('child', id)
         params.delete('week')
         params.delete('day')
+        params.delete('checkout')
       })
     },
     [family, replaceParams],

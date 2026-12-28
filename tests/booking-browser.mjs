@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
 import { spawn } from 'node:child_process'
-import { randomBytes } from 'node:crypto'
+import { randomBytes, randomUUID } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -31,6 +31,10 @@ let mode = 'new',
   mailStatus = 'sent',
   mailAttempts = 1,
   resendCount = 0
+let order = null,
+  paymentRequests = 0,
+  parentChecks = 0,
+  confirmAfter = 2
 const diagnosticEvents = []
 const hold = () => ({
   token: 'a'.repeat(36) + '.' + 'b'.repeat(64),
@@ -227,6 +231,92 @@ const server = createServer(async (req, res) => {
           ],
         })
       : out({ error: 'Войдите' }, 401)
+  if (parsed.pathname === '/api/parent/auth/get-session') {
+    if (!req.headers.cookie?.includes('test-only'))
+      return out({ error: 'Войдите', code: 'UNAUTHORIZED' }, 401)
+    return out({ user: { id: 'parent', name: 'Родитель' } })
+  }
+  if (parsed.pathname === '/api/parent/bootstrap') {
+    const day = new Date().toISOString().slice(0, 10)
+    const overview = {
+      child: {
+        id: 'child',
+        name: 'Ребёнок',
+        birthDate: '2020-01-01',
+        branchName: 'Тестовый филиал',
+        timeZone: 'Europe/Moscow',
+        category: 'swimming',
+        lessonsPerWeek: 1,
+        status: 'active',
+      },
+      remainingLessons: order?.status === 'succeeded' ? 8 : 0,
+      weekStart: day,
+      weekEnd: day,
+      nextLesson: null,
+      schedule: [],
+      attendance: { attended: 0, absent: 0, unmarked: 0, percent: null, from: day, to: day },
+      history: [],
+      historyHasMore: false,
+      payments: { items: [], nextCursor: null },
+      updatedAt: new Date().toISOString(),
+    }
+    return out({
+      user: { id: 'parent', name: 'Родитель' },
+      children: [overview.child],
+      overview,
+    })
+  }
+  if (parsed.pathname === '/api/parent/children/child/checkout') {
+    assert.ok(req.headers.cookie?.includes('test-only'))
+    const plan = {
+      title: 'Начальное плавание',
+      category: 'swimming',
+      lessonsPerWeek: 1,
+      lessons: 4,
+      validityDays: 30,
+      amountMinor: '500000',
+      revision: 'a'.repeat(64),
+    }
+    const changed = {
+      ...plan,
+      category: 'synchronized_swimming',
+      title: 'Синхронное плавание',
+      lessons: 8,
+      lessonsPerWeek: 2,
+      amountMinor: '1080000',
+      revision: 'b'.repeat(64),
+    }
+    if (req.method === 'GET') {
+      const pending = order?.status === 'pending'
+      return out({
+        order,
+        plan: pending ? null : plan,
+        options: pending ? [] : [plan, changed],
+        blocked: false,
+        test: false,
+      })
+    }
+    if (input.action === 'sync') {
+      assert.equal(input.orderId, order.id)
+      if (++parentChecks >= confirmAfter) order = { ...order, status: 'succeeded', confirmationUrl: null }
+    } else {
+      paymentRequests++
+      assert.equal(input.action, 'create')
+      assert.equal(input.revision, changed.revision)
+      assert.ok(input.requestId)
+      assert.deepEqual(Object.keys(input).sort(), ['action', 'requestId', 'revision'])
+      order = {
+        id: randomUUID(),
+        title: changed.title,
+        amountMinor: changed.amountMinor,
+        status: 'pending',
+        test: false,
+        createdAt: new Date().toISOString(),
+        confirmationUrl: 'https://yookassa.ru/checkout/fixture',
+      }
+    }
+    return out({ order })
+  }
   if (url === '/api/parent/booking/hold') {
     if (key) {
       assert.equal(input.requestId, key)
@@ -302,6 +392,63 @@ try {
   }
   const { chromium } = await import('@playwright/test')
   browser = await chromium.launch({ headless: true })
+  for (const width of [320, 768, 1440]) {
+    const storefront = await browser.newContext({ viewport: { width, height: 900 } })
+    const shop = await storefront.newPage()
+    order = null
+    paymentRequests = 0
+    parentChecks = 0
+    confirmAfter = width === 1440 ? 5 : 2
+    await shop.route('https://yookassa.ru/checkout/fixture', (route) => route.fulfill({ body: 'ЮKassa' }))
+    await storefront.addCookies([{ name: 'lotos_parent.session_token', value: 'test-only', url: app }])
+    await shop.goto(app + '/subscription')
+    await shop.waitForURL(app + '/subscription')
+    await shop.getByRole('button', { name: 'Понятно', exact: true }).click()
+    await shop.getByRole('button', { name: 'Оплатить', exact: true }).click()
+    assert.equal(paymentRequests, 0)
+    await shop.getByText('4 занятия · 30 дн.').waitFor()
+    await shop.getByRole('button', { name: 'Синхронное плавание' }).click()
+    await shop.getByRole('button', { name: /8.*2 в неделю/ }).click()
+    const pay = shop.getByRole('button', { name: /Оплатить · 10.*800 ₽/ })
+    await pay.waitFor()
+    assert.equal(await shop.locator('input').count(), 0)
+    assert.equal(await shop.evaluate(() => document.documentElement.scrollWidth), width)
+    if (width === 320) {
+      // The order was created, but the client never received the POST response.
+      await shop.route('**/api/parent/children/child/checkout', async (route) => {
+        if (route.request().method() !== 'POST') return route.continue()
+        await route.fetch()
+        await route.abort()
+      })
+      await pay.click()
+      await shop.getByText('Продолжить оплату').waitFor()
+      await shop.unroute('**/api/parent/children/child/checkout')
+      await shop.getByText('Продолжить оплату').click()
+    } else {
+      await pay.evaluate((button) => {
+        button.click()
+        button.click()
+      })
+    }
+    await shop.waitForURL('https://yookassa.ru/checkout/fixture')
+    assert.equal(paymentRequests, 1)
+    await shop.goto(app + '/subscription?child=child')
+    await shop.getByText('Продолжить оплату').waitFor()
+    await shop.goto(app + '/subscription?child=child&checkout=' + order.id)
+    await shop.getByText('Ожидаем подтверждения ЮKassa', { exact: true }).waitFor()
+    if (confirmAfter === 5) {
+      const manualCheck = shop.getByRole('button', { name: 'Проверить статус', exact: true })
+      await manualCheck.waitFor({ timeout: 20000 })
+      assert.equal(parentChecks, 4)
+      await manualCheck.click()
+    }
+    await shop.getByText('Абонемент оплачен', { exact: true }).waitFor()
+    assert.equal(parentChecks, confirmAfter)
+    assert.equal(paymentRequests, 1)
+    await shop.getByText('8', { exact: true }).waitFor()
+    await storefront.close()
+    console.log('Parent checkout browser passed: ' + width + 'px')
+  }
   for (const width of [320, 390]) {
     const context = await browser.newContext({ viewport: { width, height: 850 } })
     const page = await context.newPage()

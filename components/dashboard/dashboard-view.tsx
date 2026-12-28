@@ -81,7 +81,7 @@ export function DashboardView() {
           <nav aria-label="Действия с карточкой ребёнка" className="grid gap-3 sm:grid-cols-3">
             {[
               { path: '/schedule', label: 'Открыть расписание', icon: CalendarDays },
-              { path: '/subscription', label: 'Посмотреть абонемент', icon: CreditCard },
+              { path: '/subscription', label: 'Абонемент и оплата', icon: CreditCard },
               { path: '/attendance', label: 'История посещений', icon: ClipboardCheck },
             ].map(({ path, label, icon: Icon }) => (
               <Link
