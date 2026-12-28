@@ -182,29 +182,24 @@ const checkoutOrder = z.object({
     })
     .nullable(),
 })
-const checkoutTariff = z.object({
-  id,
-  title: z.string(),
-  amountMinor: z.string().regex(/^\d{1,13}$/),
-  lessons: z.number().int().positive(),
-  validityDays: z.number().int().positive(),
-  revision: instant,
-})
-const checkoutOffer = checkoutTariff.extend({
+const checkoutPlan = z.object({
   category: z.enum(['swimming', 'synchronized_swimming']),
   lessonsPerWeek: z.number().int().positive(),
-  canPurchase: z.boolean(),
+  title: z.string(),
+  amountMinor: z.string().regex(/^[1-9]\d{0,12}$/),
+  lessons: z.number().int().positive(),
+  validityDays: z.number().int().positive(),
+  revision: z.string().regex(/^[a-f0-9]{64}$/),
 })
-export type CheckoutOffer = z.infer<typeof checkoutOffer>
 const checkoutCatalog = z.object({
-  branchName: z.string().nullable().optional(),
-  offers: z.array(checkoutOffer).optional(),
+  plan: checkoutPlan.nullable(),
+  options: z.array(checkoutPlan),
   demo: z.boolean().optional(),
   blocked: z.boolean(),
   test: z.boolean(),
   order: checkoutOrder.nullable(),
-  tariffs: z.array(checkoutTariff),
 })
+export type CheckoutPlan = z.infer<typeof checkoutPlan>
 export type CheckoutOrder = z.infer<typeof checkoutOrder>
 export type CheckoutCatalog = z.infer<typeof checkoutCatalog>
 
