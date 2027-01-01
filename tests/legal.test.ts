@@ -22,14 +22,17 @@ test('cookie notice expires and rejects malformed, future or unbounded browser v
     assert.equal(cookieNoticeDismissed(value, now), false)
   }
 })
-test('legal routes allow only authored documents and keep unapproved texts visibly in draft', () => {
+test('legal routes allow only authored documents and show consent information without collecting consent', () => {
   for (const slug of ['privacy', 'cookies', 'consent', 'terms']) assert.equal(isLegalSlug(slug), true)
   for (const slug of ['__proto__', 'constructor', '../privacy', 'offer', ''])
     assert.equal(isLegalSlug(slug), false)
   assert.equal(legalStatus, 'draft')
   assert.match(legalVersion, /draft/)
+  for (const document of Object.values(legalDocuments)) {
+    assert.doesNotMatch(JSON.stringify(document), /проект|подписани|приём этого согласия/i)
+  }
   assert.match(
     legalDocuments.consent.sections.flatMap((x) => x.paragraphs).join(' '),
-    /приём этого согласия не включён/,
+    /Просмотр этой страницы не означает согласия/,
   )
 })

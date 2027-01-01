@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { ArrowRight, ShieldCheck } from 'lucide-react'
+import { ArrowRight } from 'lucide-react'
 import { LegalLinks } from '@/components/legal/legal-links'
 import { Brand } from '@/components/ui/brand'
 import { PasswordInput } from '@/components/ui/password-input'
@@ -19,21 +19,16 @@ export function LoginForm() {
   const [busy, setBusy] = useState(false)
 
   return (
-    <main className="flex min-h-dvh items-center justify-center bg-[var(--color-canvas)] p-4 sm:p-7">
-      <section className="w-full max-w-md rounded-3xl border border-slate-200 bg-white p-6 shadow-xl shadow-slate-900/5 sm:p-9">
+    <main className="flex min-h-[calc(100dvh-4rem)] items-center justify-center bg-[var(--color-canvas)] px-4 py-6">
+      <section className="w-full max-w-md rounded-3xl border border-slate-200 bg-white p-5 shadow-xl shadow-slate-900/5 sm:p-8">
         <Brand />
-        <div className="mt-9">
-          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-cyan-700">Личный кабинет</p>
-          <h1 className="mt-2 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
-            Войдите в кабинет
-          </h1>
-          <p className="mt-3 text-sm leading-6 text-slate-500">
-            Расписание, посещаемость и абонемент ребёнка. Доступ выдаёт администратор клуба.
-          </p>
+        <div className="mt-5">
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900">Вход в кабинет</h1>
+          <p className="mt-2 text-sm leading-6 text-slate-600">Доступ выдаёт администратор клуба.</p>
         </div>
 
         <form
-          className="mt-7 space-y-4"
+          className="mt-4 space-y-3"
           onSubmit={async (event) => {
             event.preventDefault()
             setBusy(true)
@@ -103,13 +98,6 @@ export function LoginForm() {
           </button>
         </form>
 
-        <div className="mt-6 flex gap-3 rounded-xl border border-cyan-100 bg-cyan-50 p-4">
-          <ShieldCheck size={19} className="mt-0.5 shrink-0 text-cyan-700" />
-          <p className="text-xs leading-5 text-slate-600">
-            Если доступ ещё не выдан, обратитесь к администратору клуба. Забытый пароль можно восстановить по
-            email.
-          </p>
-        </div>
         <LegalLinks />
       </section>
     </main>
