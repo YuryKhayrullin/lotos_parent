@@ -96,10 +96,10 @@ export function CookieNotice({
     )
   }
 
-  return <CabinetCookieNotice />
+  return <CabinetCookieNotice isLogin={pathname === '/login'} />
 }
 
-function CabinetCookieNotice() {
+function CabinetCookieNotice({ isLogin }: { isLogin: boolean }) {
   const [visible, setVisible] = useState(false)
   const [settings, setSettings] = useState(false)
   const dialog = useRef<HTMLDialogElement>(null)
@@ -132,10 +132,17 @@ function CabinetCookieNotice() {
   }
   return (
     <>
-      <footer className="mx-auto flex max-w-4xl flex-wrap items-center justify-center gap-x-5 gap-y-1 px-4 pb-28 pt-5 text-xs text-slate-500">
-        <Link href="/legal/privacy" className="flex min-h-11 items-center">
-          Политика конфиденциальности
-        </Link>
+      <footer
+        className={
+          'mx-auto flex max-w-4xl flex-wrap items-center justify-center gap-x-5 gap-y-1 px-4 text-xs text-slate-500 ' +
+          (isLogin && !visible ? 'pb-5' : 'pb-28 pt-5')
+        }
+      >
+        {!isLogin && (
+          <Link href="/legal/privacy" className="flex min-h-11 items-center">
+            Политика конфиденциальности
+          </Link>
+        )}
         <button
           type="button"
           className="flex min-h-11 items-center gap-2 text-cyan-800"
