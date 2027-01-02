@@ -12,8 +12,15 @@ import {
   ShieldCheck,
   UserCheck,
 } from 'lucide-react'
-import { isLegalSlug, legalDocuments } from '@/lib/legal/documents'
+import { isLegalSlug, legalDocuments, type LegalDocument } from '@/lib/legal/documents'
 import { legalOperator } from '@/lib/legal/operator'
+
+const purposeColumns = {
+  data: 'Данные',
+  basis: 'Основание',
+  recipients: 'Кто получает',
+  retention: 'Срок и удаление',
+}
 
 const navigation = {
   privacy: { label: 'Конфиденциальность', icon: ShieldCheck },
@@ -30,7 +37,7 @@ export async function generateMetadata({ params }: { params: Promise<{ document:
 export default async function LegalPage({ params }: { params: Promise<{ document: string }> }) {
   const { document } = await params
   if (!isLegalSlug(document)) notFound()
-  const value = legalDocuments[document]
+  const value: LegalDocument = legalDocuments[document]
   const contents = (
     <ol className="space-y-1">
       {value.sections.map((section, index) => (
@@ -132,6 +139,58 @@ export default async function LegalPage({ params }: { params: Promise<{ document
                     <p key={text}>{text}</p>
                   ))}
                 </div>
+                {section.purposes && (
+                  <table
+                    aria-label="Цели обработки данных семьи"
+                    className="mt-5 block w-full text-left text-sm leading-6 text-slate-700 [overflow-wrap:anywhere] xl:table xl:table-fixed"
+                  >
+                    <colgroup className="hidden xl:table-column-group">
+                      <col className="w-[17%]" />
+                      <col className="w-[24%]" />
+                      <col className="w-[17%]" />
+                      <col className="w-[19%]" />
+                      <col className="w-[23%]" />
+                    </colgroup>
+                    <thead className="sr-only xl:not-sr-only">
+                      <tr className="bg-cyan-50 text-cyan-950">
+                        <th scope="col" className="p-3">
+                          Цель
+                        </th>
+                        {Object.values(purposeColumns).map((label) => (
+                          <th key={label} scope="col" className="p-3">
+                            {label}
+                          </th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody className="block space-y-4 xl:table-row-group">
+                      {section.purposes.map((row) => (
+                        <tr
+                          key={row.purpose}
+                          className="block rounded-xl border border-slate-200 xl:table-row xl:border-x-0"
+                        >
+                          <th
+                            scope="row"
+                            className="block rounded-t-xl bg-cyan-50 p-3 align-top text-cyan-950 xl:table-cell xl:rounded-none"
+                          >
+                            {row.purpose}
+                          </th>
+                          {Object.entries(purposeColumns).map(([field, label]) => (
+                            <td key={field} className="block p-3 align-top xl:table-cell xl:px-2">
+                              <span
+                                aria-hidden="true"
+                                className="block font-semibold text-slate-900 xl:hidden"
+                              >
+                                {label}
+                              </span>
+                              {row[field as keyof typeof purposeColumns]}
+                            </td>
+                          ))}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}
               </section>
             ))}
             <section id="operator-contacts" aria-labelledby="contact-title" className="scroll-mt-5 py-7">
